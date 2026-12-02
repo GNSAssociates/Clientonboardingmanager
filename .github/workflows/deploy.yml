@@ -1,87 +1,63 @@
-name: Build and deploy to cPanel
+name: Deploy to Hetzner
 
-# Builds the self-contained standalone bundle on GitHub's servers (so cPanel
-# never has to build anything) and syncs it to the cPanel account via FTP.
-# Requires three repository secrets: FTP_SERVER, FTP_USERNAME, FTP_PASSWORD.
+# Every push to main is shipped to the Hetzner server (89.167.56.130).
+# cPanel is being retired; nothing here talks to it any more.
+#
+# How it works: the committed tree is sent over SSH to a locked-down deploy key
+# that can ONLY run /usr/local/bin/gns-gh-deploy on the server (no shell). The
+# server builds, restarts and health-checks; on failure it puts the previous
+# version back. This job waits for that result and fails if the server did.
+#
+# Secrets: HETZNER_DEPLOY_KEY, HETZNER_KNOWN_HOSTS. Server logs:
+#   /var/log/gns-deploy-onboarding.log
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch: {}
 
-# One delivery at a time: a new push cancels any in-flight deploy so two FTP
-# syncs never write to the server simultaneously.
 concurrency:
-  group: cpanel-deploy
-  cancel-in-progress: true
+  group: hetzner-deploy-onboarding
+  cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
-    name: Build standalone bundle and FTP to cPanel
+  deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
-      - name: Get latest code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9.15.9
+      - name: SSH key
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.HETZNER_DEPLOY_KEY }}" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "${{ secrets.HETZNER_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          echo "SSH=ssh -i $HOME/.ssh/deploy -o IdentitiesOnly=yes -o ConnectTimeout=30 -o ServerAliveInterval=15 root@89.167.56.130" >> $GITHUB_ENV
 
-      - name: Set up Node 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: pnpm
+      - name: Send release to server
+        run: |
+          git archive --format=tar HEAD | gzip > release.tgz
+          ls -lh release.tgz
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            out=$($SSH "deploy onboarding $GITHUB_SHA" < release.tgz 2>&1) && { echo "$out"; exit 0; }
+            echo "attempt $i: $out"; sleep 30
+          done
+          exit 1
 
-      - name: Install dependencies
-        # hoisted node-linker: flat real directories instead of pnpm's symlink
-        # store — symlinks do not survive FTP and produce a broken node_modules
-        # on the server.
-        run: pnpm install --frozen-lockfile
-        env:
-          NPM_CONFIG_NODE_LINKER: hoisted
+      - name: Wait for the server to build and restart
+        run: |
+          for i in $(seq 1 120); do
+            sleep 15
+            s=$($SSH "status onboarding" 2>/dev/null || echo "UNREACHABLE")
+            echo "$(date +%T) $s"
+            case "$s" in
+              "OK $GITHUB_SHA"*) $SSH "log onboarding" || true; exit 0;;
+              FAILED*) $SSH "log onboarding" || true; echo "::error::Server reported: $s"; exit 1;;
+            esac
+          done
+          echo "::error::Timed out waiting for the server"; exit 1
 
-      - name: Build cPanel standalone bundle
-        run: pnpm --filter @gns/web build:cpanel
-        env:
-          NPM_CONFIG_NODE_LINKER: hoisted
-
-      # Passenger restarts the app whenever tmp/restart.txt changes. Writing a
-      # fresh timestamp each deploy makes the new build go live automatically —
-      # no manual "Restart" click in cPanel.
-      - name: Trigger Passenger restart on deploy
-        run: mkdir -p apps/web/.next/standalone/tmp && date -u > apps/web/.next/standalone/tmp/restart.txt
-
-      # Breadcrumb to confirm which build reached the server: open
-      # gns-app/DEPLOY_INFO.txt in cPanel.
-      - name: Write deploy marker
-        run: echo "commit ${{ github.sha }} deployed $(date -u)" > apps/web/.next/standalone/DEPLOY_INFO.txt
-
-      # Passenger ALWAYS restarts when the application startup file changes.
-      # tmp/restart.txt is not reliable on this host, so append a fresh deploy
-      # comment to loader.cjs (the cPanel "Application startup file") each run —
-      # the content change makes FTP re-upload it, changing its mtime and forcing
-      # Passenger to reload the new standalone build automatically.
-      - name: Touch startup file to force Passenger restart
-        run: echo "// deploy ${{ github.sha }} $(date -u)" >> apps/web/.next/standalone/apps/web/loader.cjs
-
-      - name: Sync bundle to cPanel via FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          local-dir: apps/web/.next/standalone/
-          server-dir: gns-app/
-          # Verbose log shows exactly which files upload and where.
-          log-level: verbose
-          # New state name forces a clean full re-scan/upload (old runs were
-          # skipping files against a stale sync-state). Non-destructive.
-          state-name: .gns-deploy-state.json
-          # The action's DEFAULT exclude list skips **/node_modules/** — but the
-          # standalone bundle's node_modules IS the app's runtime. Override the
-          # excludes so the pruned node_modules ships with the bundle.
-          exclude: |
-            **/.git*
-            **/.git*/**
+      - name: Check from the internet
+        run: |
+          for u in https://staging.practiceagents.co.uk/api/health https://practiceagents.co.uk/api/health; do
+            echo "$u -> $(curl -s -o /dev/null -w "%{http_code}" -m 20 $u)"; done
+          test "$(curl -s -o /dev/null -w "%{http_code}" -m 20 https://staging.practiceagents.co.uk/api/health)" = "200"
