@@ -98,12 +98,12 @@ export async function loadOverview(): Promise<{ clients: OverviewClient[]; lastS
     q(sql`SELECT id, token, company_number, company_name, status, sent_at, accepted_at, created_at, firm_slug,
                  services, director_name, prev_accountant_firm_name, client_follow_up_count, client_id
           FROM onboarding_links WHERE status <> 'archived' ORDER BY created_at`),
-    q(sql`SELECT case_id::text AS case_id, client_id::text AS client_id, status, sent_at, received_at, prev_firm_name
+    q(sql`SELECT case_id::text AS case_id, client_id::text AS client_id, link_token, status::text AS status, sent_at, received_at, prev_firm_name
           FROM professional_clearance_requests ORDER BY created_at`),
     q(sql`SELECT onboarding_token AS token, count(*)::int AS n FROM document_submissions
           WHERE status NOT IN ('received','verified','approved','uploaded','na') GROUP BY 1`),
     q(sql`SELECT link_token AS token, label, category, status FROM checklist_items
-          WHERE deleted_at IS NULL AND status NOT IN ('received','verified','na','done') AND link_token IS NOT NULL`),
+          WHERE deleted_at IS NULL AND status::text = 'pending' AND link_token IS NOT NULL`),
   ]);
 
   // Latest non-archived engagement per company number (later rows win), and by token.
@@ -117,7 +117,7 @@ export async function loadOverview(): Promise<{ clients: OverviewClient[]; lastS
   }
   const clearanceFor = (l: Record<string, unknown>) => {
     const ids = new Set([String(l.id), String(l.token), String(l.client_id ?? "")]);
-    const r = [...clearances].reverse().find((c) => ids.has(String(c.case_id)) || ids.has(String(c.client_id)));
+    const r = [...clearances].reverse().find((c) => ids.has(String(c.case_id)) || ids.has(String(c.client_id)) || ids.has(String(c.link_token)));
     return r ? { status: String(r.status), sentAt: ts(r.sent_at), receivedAt: ts(r.received_at), prevFirm: (r.prev_firm_name as string) ?? null } : null;
   };
 
