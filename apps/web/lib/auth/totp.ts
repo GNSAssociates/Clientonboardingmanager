@@ -150,9 +150,12 @@ export async function verifyTotp(userId: string, code: string): Promise<boolean>
   if (!secret) return false;
   const step = matchTotp(secret, code);
   if (step === null) return false;
-  if (r!.totp_last_step !== null && step <= Number(r!.totp_last_step)) return false; // replay
-  await getDb().execute(sql`UPDATE user_credentials SET totp_last_step = ${step} WHERE user_id = ${userId}`);
-  return true;
+  // One statement, so two requests racing with the same code cannot both pass.
+  const won = (await getDb().execute(sql`
+    UPDATE user_credentials SET totp_last_step = ${step}
+    WHERE user_id = ${userId} AND (totp_last_step IS NULL OR totp_last_step < ${step})
+    RETURNING 1`)) as unknown as unknown[];
+  return won.length > 0;
 }
 
 export async function disableTotp(userId: string): Promise<void> {

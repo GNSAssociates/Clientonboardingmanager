@@ -15,7 +15,9 @@ export default async function StaffLayout({ children }: { children: React.ReactN
   const host = (headers().get("x-forwarded-host") ?? headers().get("host") ?? "").toLowerCase();
   if (host.startsWith("firms.")) {
     const partner = session.isAdmin || session.roles.some((r) => r === "Partner" || r === "Admin");
-    return <FirmsShell name={session.displayName} partner={partner}>{children}</FirmsShell>;
+    // Decided here on the server: a non-partner gets no page content at all, not
+    // just a hidden one (the page would otherwise still render server-side).
+    return <FirmsShell name={session.displayName} partner={partner}>{partner ? children : null}</FirmsShell>;
   }
   // Onboarding access is governed by the Partner permissions panel (with a safe
   // fallback to role rules). Anyone without it is sent to the Invoice Summarizer,

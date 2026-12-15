@@ -19,18 +19,18 @@ export function FirmsShell({ name, partner, children }: { name: string | null | 
     router.push('/login');
   };
   const tab = (href: string, label: React.ReactNode, on: boolean) => (
-    <Link href={href} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium ${on ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>{label}</Link>
+    <Link href={href} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium ${on ? 'bg-[#1e3a8a] text-white' : 'text-gray-600 hover:bg-gray-100'}`}>{label}</Link>
   );
 
   return (
     <div className="min-h-screen bg-[#fdfcf9]">
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-gray-100">
+      <header className="print:hidden sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-gray-100">
         <div className="max-w-7xl mx-auto px-5 h-14 flex items-center gap-4">
           <Link href="/staff/firms" className="flex items-center gap-2.5 shrink-0">
             <span className="w-7 h-7 relative"><Image src="/logos/gns.png" alt="GNS" fill className="object-contain" /></span>
             <span className="leading-tight">
               <span className="block text-sm font-bold text-gray-900">Firms Overview</span>
-              <span className="block text-[11px] text-gray-400">GNS partners</span>
+              <span className="block text-xs text-gray-400">GNS partners</span>
             </span>
           </Link>
           {partner && (
@@ -40,13 +40,13 @@ export function FirmsShell({ name, partner, children }: { name: string | null | 
           )}
           <div className="ml-auto flex items-center gap-1 shrink-0">
             <span className="hidden md:block text-xs text-gray-500 mr-2">{name}</span>
-            {tab('/staff/security', <><KeyRound size={14} /> Security</>, path === '/staff/security')}
-            <button onClick={signOut} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm text-gray-600 hover:bg-gray-100"><LogOut size={14} /> Sign out</button>
+            {partner && tab('/staff/security', <><KeyRound size={14} /><span className="hidden sm:inline">Security</span></>, path === '/staff/security')}
+            <button onClick={signOut} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm text-gray-600 hover:bg-gray-100"><LogOut size={14} /><span className="hidden sm:inline">Sign out</span></button>
           </div>
         </div>
       </header>
       <main>
-        {partner || path === '/staff/security' ? children : (
+        {partner ? children : (
           <div className="max-w-xl mx-auto px-5 py-16 text-center">
             <ShieldAlert size={32} className="mx-auto text-gray-400" />
             <h1 className="text-lg font-bold text-gray-900 mt-3">Partners only</h1>
