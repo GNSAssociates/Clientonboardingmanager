@@ -108,7 +108,7 @@ export default function CrmPage() {
       {configured === false && (
         <div className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 flex gap-2">
           <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-          <div><b>The CRM is not connected yet.</b> Add <code className="text-xs bg-amber-100 px-1 rounded">CRM_API_KEY</code> (the full token from the CRM, including the part before the |) in cPanel → Setup Node.js App → Environment variables, then restart the app.</div>
+          <div><b>Automatic sync is paused.</b> The CRM host (SiteGround) blocks our server, so the list below is loaded by hand from the office. It will sync by itself once the CRM developer allow-lists our server (89.167.56.130).</div>
         </div>
       )}
       {err && <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{err}</p>}
@@ -139,7 +139,7 @@ export default function CrmPage() {
 }
 
 function RunStatus({ run, syncing }: { run: SyncRun | null; syncing: boolean }) {
-  if (!run) return <p className="text-sm text-gray-500">No sync has run yet.</p>;
+  if (!run) return null;
   const running = run.status === 'listing' || run.status === 'details';
   const pct = run.total ? Math.min(100, Math.round(((run.detailed + run.failed) / run.total) * 100)) : null;
   return (

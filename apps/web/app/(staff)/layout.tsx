@@ -1,6 +1,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { FirmsShell } from "./_firms-shell";
 import { StaffNav } from "./_staff-nav";
 import { getSession } from "@/lib/auth/session";
 import { resolveModuleAccess } from "@/lib/auth/module-access";
@@ -8,6 +10,13 @@ import { resolveModuleAccess } from "@/lib/auth/module-access";
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
   const session = getSession();
   if (!session) redirect("/login");
+
+  // firms.practiceagents.co.uk is its own site: the partners' Firms Overview only.
+  const host = (headers().get("x-forwarded-host") ?? headers().get("host") ?? "").toLowerCase();
+  if (host.startsWith("firms.")) {
+    const partner = session.isAdmin || session.roles.some((r) => r === "Partner" || r === "Admin");
+    return <FirmsShell name={session.displayName} partner={partner}>{children}</FirmsShell>;
+  }
   // Onboarding access is governed by the Partner permissions panel (with a safe
   // fallback to role rules). Anyone without it is sent to the Invoice Summarizer,
   // so they cannot reach the onboarding area even by typing the URL.

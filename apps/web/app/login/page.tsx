@@ -80,7 +80,7 @@ export default function LoginPage() {
         setView('2fa');
         setMsg({ text: j.message || 'A verification code has been sent to your email.', ok: true });
       } else if (r.ok) {
-        router.push(j.redirect || '/dashboard');
+        router.push(location.hostname.startsWith('firms.') ? '/staff/firms' : (j.redirect || '/dashboard'));
       } else {
         setMsg({ text: j.message || 'Sign-in failed.', ok: false });
       }
@@ -99,7 +99,7 @@ export default function LoginPage() {
       });
       const j = await r.json();
       if (r.ok) {
-        router.push(j.redirect || '/dashboard');
+        router.push(location.hostname.startsWith('firms.') ? '/staff/firms' : (j.redirect || '/dashboard'));
       } else {
         setMsg({ text: j.message || 'Invalid code.', ok: false });
       }
