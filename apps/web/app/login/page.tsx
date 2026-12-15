@@ -590,7 +590,7 @@ export default function LoginPage() {
         }
         .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
 
-        .links { display: flex; justify-content: center; margin-top: 16px; }
+        .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; margin-top: 16px; }
         .link-btn {
           color: #8b5cf6; background: none; border: none; font-size: 0.85rem;
           cursor: pointer; text-decoration: none; font-weight: 600;
