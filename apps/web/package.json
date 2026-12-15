@@ -12,12 +12,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@pdf-lib/fontkit": "^1.1.1",
     "@gns/ai": "workspace:*",
     "@gns/config": "workspace:*",
     "@gns/core": "workspace:*",
     "@gns/db": "workspace:*",
     "@gns/integrations": "workspace:*",
+    "@pdf-lib/fontkit": "^1.1.1",
     "@react-pdf/renderer": "4.1.6",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -28,6 +28,7 @@
     "nodemailer": "^9.0.3",
     "pdf-lib": "1.17.1",
     "pino": "^9.5.0",
+    "qrcode": "^1.5.4",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "server-only": "^0.0.1",
@@ -37,14 +38,15 @@
   "devDependencies": {
     "@types/node": "^22.10.2",
     "@types/nodemailer": "^8.0.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "autoprefixer": "^10.4.20",
     "eslint": "^8.57.1",
-    "tsx": "^4.19.2",
     "eslint-config-next": "14.2.18",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.16",
+    "tsx": "^4.19.2",
     "typescript": "^5.6.3"
   }
 }

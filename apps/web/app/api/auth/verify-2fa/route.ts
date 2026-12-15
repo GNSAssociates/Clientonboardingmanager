@@ -7,9 +7,10 @@ import {
   getUserRoles,
   getUserEntityIds,
   createAuthSession,
-  findUserByEmail,
 } from "@gns/db";
 import { generateToken } from "@/lib/auth/passwords";
+import { readPending } from "@/lib/auth/pending-login";
+import { totpStatus, verifyTotp, tooManyAttempts, noteFailure, clearFailures } from "@/lib/auth/totp";
 import { signSession } from "@/lib/auth/cookie";
 import { SESSION_COOKIE } from "@/lib/auth/session";
 import type { AuthSession } from "@gns/core";
@@ -20,16 +21,28 @@ const { users } = tables;
 
 export async function POST(req: NextRequest) {
   try {
-    const { userId, code, remember } = await req.json();
-    if (!userId || !code) {
-      return NextResponse.json({ message: "User ID and code are required." }, { status: 400 });
+    const { pending, code, remember } = await req.json();
+    const userId = readPending(pending);
+    if (!userId) {
+      return NextResponse.json({ message: "Your sign-in has expired. Please enter your password again." }, { status: 401 });
+    }
+    const clean = String(code ?? "").replace(/\D/g, "");
+    if (clean.length !== 6) {
+      return NextResponse.json({ message: "Enter the 6-digit code." }, { status: 400 });
+    }
+    if (tooManyAttempts(userId)) {
+      return NextResponse.json({ message: "Too many wrong codes. Wait 15 minutes, then sign in again." }, { status: 429 });
     }
 
-    const valid = await verify2FACode(userId, code);
+    // Authenticator code first (if set up), then an emailed code.
+    const viaApp = (await totpStatus(userId)).enabled && (await verifyTotp(userId, clean));
+    const valid = viaApp || (await verify2FACode(userId, clean));
     if (!valid) {
+      noteFailure(userId);
       await increment2FAAttempts(userId);
       return NextResponse.json({ message: "Invalid or expired verification code." }, { status: 401 });
     }
+    clearFailures(userId);
 
     const db = getDb();
     const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);

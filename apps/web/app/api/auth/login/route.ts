@@ -6,12 +6,12 @@ import {
   getUserRoles,
   getUserEntityIds,
   createAuthSession,
-  create2FACode,
 } from "@gns/db";
-import { verifyPassword, generateToken, generate2FACode } from "@/lib/auth/passwords";
+import { verifyPassword, generateToken } from "@/lib/auth/passwords";
 import { signSession } from "@/lib/auth/cookie";
 import { SESSION_COOKIE } from "@/lib/auth/session";
-import { sendMail } from "@/lib/mailer";
+import { totpStatus } from "@/lib/auth/totp";
+import { signPending, emailSignInCode } from "@/lib/auth/pending-login";
 import type { AuthSession } from "@gns/core";
 
 export async function POST(req: NextRequest) {
@@ -35,42 +35,16 @@ export async function POST(req: NextRequest) {
     const userRoles = await getUserRoles(user.id);
     const entityIds = await getUserEntityIds(user.id);
 
-    if (user.twoFactorEnabled) {
-      const code = generate2FACode();
-      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
-      await create2FACode(user.id, code, expiresAt);
-
-      try {
-        await sendMail({
-          to: user.email,
-          subject: "GNS Platform — Your verification code",
-          html: `
-            <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px">
-              <div style="text-align:center;margin-bottom:24px">
-                <h2 style="color:#272260;margin:0">GNS Associates</h2>
-                <p style="color:#7a7296;font-size:14px;margin:4px 0 0">Verification Code</p>
-              </div>
-              <div style="background:#f8f6ff;border:1px solid #e8e4f0;border-radius:12px;padding:24px;text-align:center">
-                <p style="color:#2a2342;font-size:14px;margin:0 0 16px">Your one-time verification code is:</p>
-                <div style="font-size:36px;font-weight:800;letter-spacing:8px;color:#6d5be0;margin:8px 0">${code}</div>
-                <p style="color:#7a7296;font-size:13px;margin:16px 0 0">This code expires in 10 minutes.</p>
-              </div>
-              <p style="color:#999;font-size:12px;text-align:center;margin-top:24px">
-                If you did not request this code, please ignore this email.
-              </p>
-            </div>
-          `,
-          noGlobalCc: true,
-        });
-      } catch (e) {
-        console.error("Failed to send 2FA email:", e);
+    // Authenticator app set up → ask for its code (email stays available as a
+    // fallback). Otherwise the 2FA code goes by email.
+    const totp = await totpStatus(user.id);
+    if (totp.enabled || user.twoFactorEnabled) {
+      const pending = signPending(user.id);
+      if (totp.enabled) {
+        return NextResponse.json({ requires2FA: true, method: "totp", pending, message: "Enter the code from your authenticator app." });
       }
-
-      return NextResponse.json({
-        requires2FA: true,
-        userId: user.id,
-        message: "Verification code sent to your email.",
-      });
+      await emailSignInCode(user.id, user.email);
+      return NextResponse.json({ requires2FA: true, method: "email", pending, message: "Verification code sent to your email." });
     }
 
     const session: AuthSession = {

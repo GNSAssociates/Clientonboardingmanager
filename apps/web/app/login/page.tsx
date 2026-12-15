@@ -39,7 +39,8 @@ export default function LoginPage() {
   const [remember, setRemember] = useState(true);
   const [forgotEmail, setForgotEmail] = useState('');
   const [code2fa, setCode2fa] = useState('');
-  const [userId2fa, setUserId2fa] = useState('');
+  const [pending2fa, setPending2fa] = useState('');
+  const [method2fa, setMethod2fa] = useState<'totp' | 'email'>('email');
   const [newPw, setNewPw] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
   const [showNewPw, setShowNewPw] = useState(false);
@@ -73,9 +74,11 @@ export default function LoginPage() {
       });
       const j = await r.json();
       if (j.requires2FA) {
-        setUserId2fa(j.userId);
+        setPending2fa(j.pending);
+        setMethod2fa(j.method === 'totp' ? 'totp' : 'email');
+        setCode2fa('');
         setView('2fa');
-        setMsg({ text: 'A verification code has been sent to your email.', ok: true });
+        setMsg({ text: j.message || 'A verification code has been sent to your email.', ok: true });
       } else if (r.ok) {
         router.push(j.redirect || '/dashboard');
       } else {
@@ -92,7 +95,7 @@ export default function LoginPage() {
       const r = await fetch('/api/auth/verify-2fa', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: userId2fa, code: code2fa, remember }),
+        body: JSON.stringify({ pending: pending2fa, code: code2fa, remember }),
       });
       const j = await r.json();
       if (r.ok) {
@@ -100,6 +103,21 @@ export default function LoginPage() {
       } else {
         setMsg({ text: j.message || 'Invalid code.', ok: false });
       }
+    } catch { setMsg({ text: 'Network error. Please try again.', ok: false }); }
+    setLoading(false);
+  };
+
+  const emailCodeInstead = async () => {
+    setLoading(true); setMsg(null);
+    try {
+      const r = await fetch('/api/auth/2fa/email-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pending: pending2fa }),
+      });
+      const j = await r.json();
+      if (r.ok) setMethod2fa('email');
+      setMsg({ text: j.message || (r.ok ? 'A code has been sent to your email.' : 'Could not send the code.'), ok: r.ok });
     } catch { setMsg({ text: 'Network error. Please try again.', ok: false }); }
     setLoading(false);
   };
@@ -197,7 +215,7 @@ export default function LoginPage() {
             </h1>
             <p className="card-sub">
               {view === 'reset' ? 'Choose a new password for your account.' :
-               view === '2fa' ? 'Enter the 6-digit code sent to your email.' :
+               view === '2fa' ? (method2fa === 'totp' ? 'Enter the 6-digit code from your authenticator app.' : 'Enter the 6-digit code sent to your email.') :
                view === 'forgot' ? 'We\'ll send a reset link to your email.' :
                'Sign in to GNS Compliance Manager'}
             </p>
@@ -284,6 +302,9 @@ export default function LoginPage() {
                   {loading ? 'Verifying...' : 'Verify & sign in'}
                 </button>
                 <div className="links">
+                  <button type="button" className="link-btn" onClick={emailCodeInstead} disabled={loading}>
+                    {method2fa === 'totp' ? 'No phone? Email me a code instead' : 'Resend the code'}
+                  </button>
                   <button type="button" className="link-btn" onClick={() => { setView('login'); setMsg(null); }}>
                     Back to sign in
                   </button>
