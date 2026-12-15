@@ -58,7 +58,7 @@ export function serviceKeys(id: string, name: string): ServiceKey[] {
   if (/self ?assessment|personal tax|(?<!corporation )tax return|\bsa100\b|\bsa\b/.test(s)) add("sa");
   if (/confirmation statement|\bcs01\b/.test(s)) add("cs");
   if (/management/.test(s)) add("mgmt");
-  if (/annual accounts|year ?end|statutory accounts|corporation tax|\bct600\b|\baccounts\b/.test(s) && !/management accounts/.test(s.replace(/annual accounts/, ""))) add("accounts");
+  if (/annual accounts|year ?end|statutory accounts|corporation tax|\bct600\b/.test(s) || /\baccounts\b/.test(s.replace(/management accounts/g, ""))) add("accounts");
   if (/book ?keeping/.test(s)) add("bookkeeping");
   return out.length ? out : ["other"];
 }
@@ -67,11 +67,13 @@ export function serviceKeys(id: string, name: string): ServiceKey[] {
 export function annualise(price: number | null, frequency: string | null): number | null {
   if (price === null || !Number.isFinite(price)) return null;
   const f = (frequency ?? "").toLowerCase();
-  if (/week/.test(f)) return price * 52;
-  if (/fortnight/.test(f)) return price * 26;
-  if (/month/.test(f)) return price * 12;
-  if (/quarter/.test(f)) return price * 4;
+  // Most specific first: "6-monthly" is not monthly, "bi-weekly" is not weekly.
   if (/half|semi|bi.?annual|6.?month/.test(f)) return price * 2;
+  if (/fortnight|bi.?week/.test(f)) return price * 26;
+  if (/bi.?month/.test(f)) return price * 6;
+  if (/quarter|3.?month/.test(f)) return price * 4;
+  if (/week/.test(f)) return price * 52;
+  if (/month/.test(f)) return price * 12;
   return price; // annual, yearly, one-off, or not stated
 }
 
@@ -171,6 +173,7 @@ export async function loadOverview(): Promise<{ clients: OverviewClient[]; lastS
         : typeof s.price === "string" && s.price.trim() && !Number.isNaN(Number(s.price)) ? Number(s.price) : null;
       return {
         key: serviceKey(String(s.id ?? ""), String(s.name ?? "")),
+        chFee: typeof s.chFee === "number" && s.chFee > 0 ? s.chFee : null,
         keys: serviceKeys(String(s.id ?? ""), String(s.name ?? "")),
         oneOff: s.oneoff === true || /one.?off/i.test(String(s.frequency ?? "")),
         name: String(s.name ?? s.id ?? ""),

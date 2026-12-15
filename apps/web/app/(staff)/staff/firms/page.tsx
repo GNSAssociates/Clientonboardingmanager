@@ -25,7 +25,7 @@ interface Client {
   chStatus: string | null; incorporated: string | null; accountsDue: string | null; confirmationDue: string | null;
   onboardingToken: string | null; esign: Esign; letterCreatedAt: string | null; esignSentAt: string | null; esignSignedAt: string | null;
   clientChases: number; directorName: string | null; onboardingFirm: string | null; onboardingName: string | null;
-  services: Array<{ key: ServiceKey; keys?: ServiceKey[]; name: string; price: number | null; frequency: string | null; oneOff?: boolean }>; annualFee: number | null;
+  services: Array<{ key: ServiceKey; keys?: ServiceKey[]; name: string; price: number | null; frequency: string | null; oneOff?: boolean; chFee?: number | null }>; annualFee: number | null;
   prevAccountant: string | null;
   clearance: { status: string; sentAt: string | null; receivedAt: string | null; prevFirm: string | null } | null;
   docsPending: number; checklistPending: Array<{ label: string; category: string; status: string }>;
@@ -54,7 +54,7 @@ const dateOnly = (d: string) => { const [y = 1970, m = 1, dd = 1] = d.slice(0, 1
 /** Days until a due date (negative = late). */
 const days = (d: string | null) => (d ? Math.round((dateOnly(d) - TODAY()) / DAY) : null);
 /** Whole days since a timestamp. */
-const ageDays = (t: string | null) => (t ? Math.floor((TODAY() - midnight(Date.parse(t))) / DAY) : null);
+const ageDays = (t: string | null) => (t ? Math.round((TODAY() - midnight(Date.parse(t))) / DAY) : null);
 const fmt = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const uk = (d: string | null) => (d ? fmt(d.length <= 10 ? dateOnly(d) : Date.parse(d)) : '—');
 const plural = (n: number, w: string) => `${n.toLocaleString('en-GB')} ${w}${n === 1 ? '' : 's'}`;
@@ -65,7 +65,7 @@ const left = (n: number) => (n < 0 ? `${plural(-n, 'day')} late` : n === 0 ? 'du
 const nextJan31 = () => { const t = new Date(TODAY()); const y = t.getMonth() === 0 && t.getDate() <= 31 ? t.getFullYear() : t.getFullYear() + 1; return `${y}-01-31`; };
 
 // ── What a partner reads into a client ─────────────────────────────────────
-const has = (c: Client, k: ServiceKey) => c.services.some((s) => (s.keys ?? [s.key]).includes(k));
+const has = (c: Client, k: ServiceKey) => c.services.some((s) => !s.oneOff && (s.keys ?? [s.key]).includes(k));
 /** Dissolved, liquidated, struck off...: nothing left to file, so not a deadline.
  *  Dormant companies still file dormant accounts and a CS, so they stay in. */
 const closed = (c: Client) => !!c.chStatus && /dissolv|liquidat|struck|removed|closed|receiver|administration|insolv|converted/i.test(c.chStatus);
@@ -79,8 +79,11 @@ const late = (n: number | null) => n !== null && n < 0;
 const penalty = (c: Client): number | null => {
   const n = accDays(c);
   if (n === null || n >= 0) return null;
-  const l = -n;
-  return l <= 31 ? 150 : l <= 92 ? 375 : l <= 183 ? 750 : 1500;
+  // Calendar months after the due date: up to 1 → £150, 1–3 → £375, 3–6 → £750, over 6 → £1,500.
+  const due = new Date(dateOnly(c.accountsDue!));
+  const plus = (m: number) => new Date(due.getFullYear(), due.getMonth() + m, due.getDate()).getTime();
+  const t = TODAY();
+  return t <= plus(1) ? 150 : t <= plus(3) ? 375 : t <= plus(6) ? 750 : 1500;
 };
 /** First accounts: due 21 months after incorporation. The commonest miss on new clients. */
 const firstAccounts = (c: Client) => {
@@ -92,6 +95,8 @@ const cleanName = (s: string | null) => (s ?? '').toLowerCase().replace(/\b(limi
 const unsignedLetter = (c: Client) => c.esign === 'sent' || c.esign === 'draft' || c.esign === 'expired';
 const dueInWin = (c: Client, w: number) => inWin(accDays(c), w) || inWin(csDays(c), w);
 const overdue = (c: Client) => late(accDays(c)) || late(csDays(c));
+const matches = (c: Client, needle: string) =>
+  !needle || [c.companyName, c.companyNumber, c.directorName, c.crmId].some((v) => (v ?? '').toLowerCase().includes(needle));
 const saDue = (c: Client, w: number) => has(c, 'sa') && inWin(days(nextJan31()), w);
 
 type Tone = 'plain' | 'red' | 'amber' | 'green' | 'grey';
@@ -100,6 +105,7 @@ interface Metric {
   test?: (c: Client, w: number) => boolean;
   why?: (c: Client, w: number) => string;   // shown in the client drawer
   pending?: string;
+  info?: boolean;                           // worth knowing, not counted in "Needs attention"
 }
 interface Group { id: string; title: string; Icon: typeof Building2; metrics: Metric[] }
 
@@ -140,11 +146,14 @@ const GROUPS: Group[] = [
 /** The four kinds of anomaly. Each counts clients; a client can sit in several. */
 const ATTENTION: Group[] = [
   { id: 'att_deadline', title: 'Deadline risk', Icon: CalendarClock, metrics: [
+    { id: 'att_overdue', label: 'Overdue at Companies House', tone: 'red', test: (c) => overdue(c),
+      why: (c) => [late(accDays(c)) ? `Accounts ${left(accDays(c)!)}${penalty(c) ? `, ${gbp(penalty(c)!)} penalty` : ''}` : '',
+                   late(csDays(c)) ? `CS ${left(csDays(c)!)}: strike-off risk` : ''].filter(Boolean).join('; ') },
     { id: 'att_dl_unsigned', label: 'Deadline in window, letter not signed', tone: 'red',
       test: (c, w) => unsignedLetter(c) && (dueInWin(c, w) || overdue(c)),
       why: (c) => `Letter is ${c.esign}; accounts ${c.accountsDue ? left(days(c.accountsDue)!) : '—'}, CS ${c.confirmationDue ? left(days(c.confirmationDue)!) : '—'}` },
     { id: 'att_strike', label: 'Strike-off proposed at Companies House', tone: 'red', test: (c) => strikeOff(c), why: (c) => `Companies House status: ${c.chStatus}` },
-    { id: 'att_dl_noletter', label: 'Deadline in window, no letter on platform', tone: 'amber',
+    { id: 'att_dl_noletter', label: 'Deadline in window, no letter on platform', tone: 'amber', info: true,
       test: (c, w) => c.esign === 'none' && (dueInWin(c, w) || overdue(c)), why: () => 'Engaged before the platform? Check the paper letter covers this work.' },
   ]},
   { id: 'att_engagement', title: 'Stuck engagements', Icon: FileSignature, metrics: [
@@ -185,8 +194,11 @@ const ATTENTION: Group[] = [
   ]},
 ];
 const ATT_METRICS = ATTENTION.flatMap((g) => g.metrics);
-const flagsFor = (c: Client, w: number) => ATT_METRICS.filter((m) => m.test!(c, w));
-const ANY: Metric = { id: 'att_any', label: 'Needs attention (any)', tone: 'red', test: (c, w) => flagsFor(c, w).length > 0 };
+/** A client's issues, the red ones first. */
+const flagsFor = (c: Client, w: number) => ATT_METRICS.filter((m) => m.test!(c, w)).sort((a, b) => Number(b.tone === 'red') - Number(a.tone === 'red'));
+/** "Needs attention" leaves out information-only rows (most of the book predates the
+ *  platform, so "no letter on the platform" would drown the real problems). */
+const ANY: Metric = { id: 'att_any', label: 'Needs attention (any)', tone: 'red', test: (c, w) => flagsFor(c, w).some((m) => !m.info) };
 const ALL: Metric[] = [...GROUPS.flatMap((g) => g.metrics), ...ATT_METRICS, ANY];
 const byId = (id: string | null) => (id ? ALL.find((m) => m.id === id) ?? null : null);
 const PENDING = [
@@ -213,6 +225,7 @@ export default function FirmsOverviewPage() {
   const [shown, setShown] = useState(200);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const restored = useRef(false);
+  const needle = useDeferredValue(q.trim().toLowerCase());
 
   const load = useCallback(() => {
     setErr(null); setData(null);
@@ -231,9 +244,10 @@ export default function FirmsOverviewPage() {
     if (p.get('firm')) setFirm(p.get('firm')!);
     const w = Number(p.get('w')); if (w >= 7 && w <= 365) setWin(w);
     if (p.get('m') && byId(p.get('m'))) setMetric(p.get('m'));
-    if (p.get('svc')) setSvc(p.get('svc') as ServiceKey);
-    if (p.get('es')) setEsign(p.get('es') as Esign);
+    const sv = p.get('svc'); if (sv && sv in SERVICE_LABEL) setSvc(sv as ServiceKey);
+    const es = p.get('es'); if (es && ['none', 'draft', 'sent', 'signed', 'expired'].includes(es)) setEsign(es as Esign);
     if (p.get('only') === '1') setOnlyWin(true);
+    if (p.get('q')) setQ(p.get('q')!);
     restored.current = true;
   }, []);
   useEffect(() => {
@@ -245,9 +259,10 @@ export default function FirmsOverviewPage() {
     if (svc) p.set('svc', svc);
     if (esign) p.set('es', esign);
     if (onlyWin) p.set('only', '1');
+    if (needle) p.set('q', needle);
     const s = p.toString();
     window.history.replaceState(null, '', s ? `?${s}` : window.location.pathname);
-  }, [firm, win, metric, svc, esign, onlyWin]);
+  }, [firm, win, metric, svc, esign, onlyWin, needle]);
   useEffect(() => setShown(200), [firm, win, metric, svc, esign, onlyWin, q]);
 
   const clients = useMemo(() => data?.clients ?? [], [data]);
@@ -256,9 +271,14 @@ export default function FirmsOverviewPage() {
     const order = ['gns', 'llp', 'galaxy'];
     return [...order.filter((f) => present.includes(f)), ...present.filter((f) => !order.includes(f)).sort()];
   }, [clients]);
+  // A firm in the address that has no clients would leave an empty page with no way back.
+  useEffect(() => { if (data && firm !== 'all' && !firms.includes(firm)) setFirm('all'); }, [data, firm, firms]);
+  // Every filter except the firm: the firm buttons count from this, so each
+  // button's number is exactly what pressing it lists.
+  const others = useMemo(() => clients.filter((c) => (!svc || has(c, svc)) && (!esign || c.esign === esign)
+    && (!onlyWin || dueInWin(c, win) || overdue(c) || saDue(c, win)) && matches(c, needle)), [clients, svc, esign, onlyWin, win, needle]);
   // The numbers and the list share one base, so a number always equals its list.
-  const base = useMemo(() => clients.filter((c) => (firm === 'all' || c.firm === firm) && (!svc || has(c, svc)) && (!esign || c.esign === esign)
-    && (!onlyWin || dueInWin(c, win) || overdue(c) || saDue(c, win))), [clients, firm, svc, esign, onlyWin, win]);
+  const base = useMemo(() => others.filter((c) => firm === 'all' || c.firm === firm), [others, firm]);
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const x of ALL) if (x.test) m.set(x.id, base.filter((c) => x.test!(c, win)).length);
@@ -270,10 +290,7 @@ export default function FirmsOverviewPage() {
 
   const list = useMemo(() => {
     const m = byId(metric);
-    const needle = q.trim().toLowerCase();
-    const rows = base
-      .filter((c) => !m?.test || m.test(c, win))
-      .filter((c) => !needle || [c.companyName, c.companyNumber, c.directorName, c.crmId].some((v) => (v ?? '').toLowerCase().includes(needle)));
+    const rows = base.filter((c) => !m?.test || m.test(c, win));
     const nextDue = (c: Client) => [accDays(c), csDays(c)].filter((n): n is number => n !== null).sort((a, b) => a - b)[0] ?? 99999;
     const key = (c: Client): number | string => {
       switch (sort.k) {
@@ -295,16 +312,21 @@ export default function FirmsOverviewPage() {
     return rows.map((c) => [key(c), c] as const)
       .sort((a, b) => (a[0] < b[0] ? -dir : a[0] > b[0] ? dir : (a[1].companyName ?? '').localeCompare(b[1].companyName ?? '')))
       .map(([, c]) => c);
-  }, [base, metric, q, win, sort]);
+  }, [base, metric, win, sort]);
 
   const open = openKey ? clients.find((c) => c.key === openKey) ?? null : null;
+  const closeDrawer = useCallback(() => setOpenKey(null), []);
   const pick = (id: string | null) => {
     setMetric(id); setSort({ k: 'auto', desc: false });
     setTimeout(() => document.getElementById('fo-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
   const exportCsv = () => {
-    const esc = (v: unknown) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const esc = (v: unknown) => {
+      let s = String(v ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // never let a cell run as a formula in Excel
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
     const head = ['Client', 'Company number', 'Firm', 'CH status', 'Accounts due', 'Accounts days', 'CS due', 'CS days', 'Engagement', 'Services', 'Annual fee', 'Issues'];
     const rows = list.map((c) => [c.companyName, c.companyNumber, firmInfo(c.firm).short, c.chStatus, c.accountsDue, accDays(c), c.confirmationDue, csDays(c),
       c.esign, c.services.map((s) => s.name).join('; '), c.annualFee, flagsFor(c, win).map((f) => f.label).join('; ')]);
@@ -347,6 +369,7 @@ export default function FirmsOverviewPage() {
     ...(svc ? [{ label: `Service: ${SERVICE_LABEL[svc]}`, clear: () => setSvc('') }] : []),
     ...(esign ? [{ label: `Engagement: ${esign}`, clear: () => setEsign('') }] : []),
     ...(onlyWin ? [{ label: `Deadline within ${win} days`, clear: () => setOnlyWin(false) }] : []),
+    ...(needle ? [{ label: `Search: ${needle}`, clear: () => setQ('') }] : []),
   ];
   const sortBtn = (k: SortKey, label: string) => (
     <button onClick={() => setSort((s) => ({ k, desc: s.k === k ? !s.desc : false }))} className="inline-flex items-center gap-1 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a] rounded">
@@ -376,7 +399,7 @@ export default function FirmsOverviewPage() {
       <div className="flex flex-wrap gap-2 print:hidden" role="group" aria-label="Firm">
         {['all', ...firms].map((f) => {
           const info = f === 'all' ? { label: 'All firms', color: '#111827' } : firmInfo(f);
-          const n = f === 'all' ? clients.length : clients.filter((c) => c.firm === f).length;
+          const n = f === 'all' ? others.length : others.filter((c) => c.firm === f).length;
           return (
             <button key={f} onClick={() => setFirm(f)} aria-pressed={firm === f}
                     className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a] ${firm === f ? 'bg-[#1e3a8a] border-[#1e3a8a] text-white' : 'bg-white border-gray-200 text-gray-700 hover:border-gray-400'}`}>
@@ -417,7 +440,7 @@ export default function FirmsOverviewPage() {
         </div>
         <div className="mt-3 grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
           {ATTENTION.map((g) => {
-            const live = g.metrics.map((m) => ({ m, n: count(m.id) })).sort((a, b) => Number(b.m.tone === 'red') - Number(a.m.tone === 'red') || b.n - a.n);
+            const live = g.metrics.map((m) => ({ m, n: count(m.id) })).sort((a, b) => Number(!!a.m.info) - Number(!!b.m.info) || Number(b.m.tone === 'red') - Number(a.m.tone === 'red') || b.n - a.n);
             return (
               <div key={g.id} className="bg-white rounded-xl border border-red-100 p-2">
                 <h3 className="px-1.5 py-1 text-xs font-bold text-gray-700 flex items-center gap-1.5"><g.Icon size={13} /> {g.title}</h3>
@@ -551,7 +574,7 @@ export default function FirmsOverviewPage() {
         )}
       </section>
 
-      {open && <ClientDrawer c={open} w={win} onClose={() => setOpenKey(null)} />}
+      {open && <ClientDrawer c={open} w={win} onClose={closeDrawer} />}
     </div>
   );
 }
@@ -569,7 +592,7 @@ function MetricRow({ m, n, on, onPick }: { m: Metric; n: number | null; on: bool
     <li>
       <button onClick={() => onPick(m.id)} disabled={n === 0} aria-pressed={on}
               className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a] ${on ? 'bg-[#1e3a8a] text-white' : 'hover:bg-gray-50 disabled:hover:bg-transparent disabled:cursor-default'}`}>
-        <span className={on ? '' : n === 0 ? 'text-gray-400' : 'text-gray-700'}>{m.label}</span>
+        <span className={on ? '' : n === 0 ? 'text-gray-400' : 'text-gray-700'}>{m.label}{m.info && <span className={`block text-xs ${on ? 'opacity-80' : 'text-gray-400'}`}>for information, not in the total</span>}</span>
         <span className={`font-bold text-sm tabular-nums ${on ? '' : n === 0 ? 'text-gray-300' : toneText[m.tone]}`}>{n.toLocaleString('en-GB')}</span>
       </button>
     </li>
@@ -738,7 +761,7 @@ function ClientDrawer({ c, w, onClose }: { c: Client; w: number; onClose: () => 
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Services &amp; fees</h3>
             {c.services.length
               ? <table className="w-full text-sm"><tbody>
-                  {c.services.map((s, i) => <tr key={i} className="border-b border-gray-50"><td className="py-1">{s.name}</td><td className="py-1 text-right text-gray-500 text-xs">{s.price ? gbp(s.price) : <span className="text-amber-700">no fee</span>}{s.frequency ? ` · ${s.frequency}` : ''}</td></tr>)}
+                  {c.services.map((s, i) => <tr key={i} className="border-b border-gray-50"><td className="py-1">{s.name}</td><td className="py-1 text-right text-gray-500 text-xs">{s.price ? gbp(s.price) : s.chFee ? `${gbp(s.chFee)} Companies House fee` : <span className="text-amber-700">no fee</span>}{s.oneOff ? ' · one-off' : s.frequency && s.key !== 'cs' ? ` · ${s.frequency}` : ''}</td></tr>)}
                   {c.annualFee ? <tr><td className="py-1 font-semibold">A year, all services</td><td className="py-1 text-right font-semibold">{gbp(c.annualFee)}</td></tr> : null}
                 </tbody></table>
               : <p className="text-xs text-gray-400">Not recorded: no engagement letter on the platform. VAT / CIS / PAYE will also come from CRM tasks.</p>}
