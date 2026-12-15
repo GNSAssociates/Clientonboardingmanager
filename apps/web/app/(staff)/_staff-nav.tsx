@@ -1,10 +1,11 @@
 'use client';
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, ClipboardList, ShieldCheck, Handshake, UserSearch, FileText, LayoutTemplate, DoorOpen, Inbox, Database } from "lucide-react";
+import { LayoutDashboard, Users, ClipboardList, ShieldCheck, Handshake, UserSearch, FileText, LayoutTemplate, DoorOpen, Inbox, Database, Building2 } from "lucide-react";
 
 const NAV = [
   { href: "/staff/dashboard",   label: "Dashboard",   Icon: LayoutDashboard },
+  { href: "/staff/firms",       label: "Firms Overview", Icon: Building2 },
   { href: "/staff/leads",       label: "Leads",       Icon: Inbox },
   { href: "/staff/clients",     label: "Clients",     Icon: Users },
   { href: "/staff/crm",         label: "CRM",         Icon: Database },
