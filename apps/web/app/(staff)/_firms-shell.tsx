@@ -7,16 +7,16 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from "next/navigation";
 import { ArrowLeft, Building2, KeyRound, LogOut, ShieldAlert } from 'lucide-react';
 
 
 export function FirmsShell({ name, partner, children }: { name: string | null | undefined; partner: boolean; children: React.ReactNode }) {
   const path = usePathname();
-  const router = useRouter();
   const signOut = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    router.push('/login');
+    // End the session here, then on the main site too, and show its sign-in page.
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    window.location.href = 'https://practiceagents.co.uk/api/auth/logout';
   };
   const tab = (href: string, label: React.ReactNode, on: boolean) => (
     <Link href={href} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium ${on ? 'bg-[#1e3a8a] text-white' : 'text-gray-600 hover:bg-gray-100'}`}>{label}</Link>

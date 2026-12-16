@@ -50,6 +50,12 @@ export default function LoginPage() {
   const [quoteFade, setQuoteFade] = useState(true);
   const [quotes] = useState(() => shuffled(QUOTES));
 
+  // One place to sign in: the main site, which lands on the dashboard with all
+  // three apps. The firms site (nginx also redirects) sends people there.
+  useEffect(() => {
+    if (location.hostname.startsWith('firms.')) location.replace('https://practiceagents.co.uk/login');
+  }, []);
+
   useEffect(() => {
     const iv = setInterval(() => {
       setQuoteFade(false);
@@ -80,7 +86,7 @@ export default function LoginPage() {
         setView('2fa');
         setMsg({ text: j.message || 'A verification code has been sent to your email.', ok: true });
       } else if (r.ok) {
-        router.push(location.hostname.startsWith('firms.') ? '/staff/firms' : (j.redirect || '/dashboard'));
+        router.push(j.redirect || '/dashboard');
       } else {
         setMsg({ text: j.message || 'Sign-in failed.', ok: false });
       }
@@ -99,7 +105,7 @@ export default function LoginPage() {
       });
       const j = await r.json();
       if (r.ok) {
-        router.push(location.hostname.startsWith('firms.') ? '/staff/firms' : (j.redirect || '/dashboard'));
+        router.push(j.redirect || '/dashboard');
       } else {
         setMsg({ text: j.message || 'Invalid code.', ok: false });
       }
