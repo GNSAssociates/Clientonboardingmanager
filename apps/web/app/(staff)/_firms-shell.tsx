@@ -8,7 +8,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { Building2, KeyRound, LogOut, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, Building2, KeyRound, LogOut, ShieldAlert } from 'lucide-react';
 
 
 export function FirmsShell({ name, partner, children }: { name: string | null | undefined; partner: boolean; children: React.ReactNode }) {
@@ -26,6 +26,12 @@ export function FirmsShell({ name, partner, children }: { name: string | null | 
     <div className="min-h-screen bg-[#fdfcf9]">
       <header className="print:hidden sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-gray-100">
         <div className="max-w-7xl mx-auto px-5 h-14 flex items-center gap-4">
+          {/* Back to the main GNS dashboard (its own site, where they are still signed in) */}
+          <a href="https://practiceagents.co.uk/dashboard" title="Back to the GNS dashboard"
+             className="flex items-center gap-1 px-2.5 py-1.5 -ml-2 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">
+            <ArrowLeft size={15} /><span className="hidden sm:inline">Dashboard</span>
+          </a>
+          <span className="w-px h-6 bg-gray-200 shrink-0" aria-hidden />
           <Link href="/staff/firms" className="flex items-center gap-2.5 shrink-0">
             <span className="w-7 h-7 relative"><Image src="/logos/gns.png" alt="GNS" fill className="object-contain" /></span>
             <span className="leading-tight">
