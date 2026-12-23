@@ -2,7 +2,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { feeTotals, gbp } from '@/lib/fees';
-import { RefreshCw, Users, Filter, Plus, FilePlus2, ArrowRight, Search, BellRing, Trash2, Eraser, PlayCircle, Banknote, Pencil, Building2, XOctagon, ChevronDown, ChevronRight } from 'lucide-react';
+import { ClientMenu } from '../_client-menu';
+import { RefreshCw, Users, Filter, Plus, ArrowRight, Search, BellRing, Eraser, PlayCircle, Banknote, ChevronDown, ChevronRight } from 'lucide-react';
 
 interface LinkRow {
   id: string;
@@ -113,82 +114,7 @@ export default function ClientsPage() {
     } finally { setBusy(null); }
   };
 
-  // Archive, never delete. Nothing is destroyed: the record is hidden from this
-  // list and the client's OneDrive folder moves to "03 Completed Clients", so the
-  // engagement, signed letter and AML trail all remain intact.
-  const del = async (r: LinkRow) => {
-    if (!confirm(`Archive ${nameOf(r)}?\n\nThey will be removed from this list and their OneDrive folder moved to "Completed Clients". Nothing is deleted — the signed letter and ID documents are kept.`)) return;
-    setBusy(r.id); setToast('');
-    try {
-      const res = await fetch(`/api/onboarding/links/${r.token}`, { method: 'DELETE' });
-      const j = await res.json().catch(() => ({}));
-      if (res.ok) {
-        setToast(
-          j.oneDriveMoved === false
-            ? `📦 ${nameOf(r)} archived (OneDrive folder not moved: ${j.oneDriveReason ?? 'unknown'})`
-            : `📦 ${nameOf(r)} archived`,
-        );
-        load();
-      } else setToast('❌ Archive failed');
-    } finally { setBusy(null); }
-  };
-
-  // PERMANENT delete — admin only, enforced server-side. Destroys the signed
-  // engagement letter and the AML/KYC trail, so it is deliberately awkward: the
-  // company name must be typed exactly. Intended for clearing dummy/test records,
-  // not for real clients (archive those instead).
-  const hardDelete = async (r: LinkRow) => {
-    const name = nameOf(r);
-    const typed = prompt(
-      `PERMANENTLY DELETE "${name}"?\n\n` +
-        'This destroys the record, the signed engagement letter and the document/AML trail. ' +
-        'It cannot be undone. For a real client use Archive instead.\n\n' +
-        `Type the company name exactly to confirm:`,
-    );
-    if (typed === null) return;
-    if (typed.trim().toLowerCase() !== String(name).trim().toLowerCase()) {
-      setToast('❌ Name did not match — nothing was deleted.');
-      return;
-    }
-    setBusy(r.id); setToast('');
-    try {
-      const res = await fetch(`/api/onboarding/links/${r.token}?permanent=1`, { method: 'DELETE' });
-      const j = await res.json().catch(() => ({}));
-      if (res.ok) { setToast(`🗑️ ${name} permanently deleted`); load(); }
-      else setToast(`❌ ${j.error || 'Delete failed'}`);
-    } finally { setBusy(null); }
-  };
-
-  const moveFirm = async (r: LinkRow, firmSlug: string) => {
-    if (firmSlug === r.firmSlug) return;
-    setBusy(r.id); setToast('');
-    try {
-      const res = await fetch(`/api/onboarding/links/${r.token}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ firmSlug }),
-      });
-      if (res.ok) { setToast(`↪ ${r.companyName ?? 'Client'} moved to ${FIRMS[firmSlug]?.label ?? firmSlug}`); load(); }
-      else setToast('❌ Move failed');
-    } finally { setBusy(null); }
-  };
-
-  const editClient = async (r: LinkRow) => {
-    const companyName = prompt('Client / company name:', r.companyName ?? '');
-    if (companyName === null) return;
-    const directorName = prompt('Primary contact name:', r.directorName ?? '');
-    if (directorName === null) return;
-    const clientEmail = prompt('Client email:', r.clientEmail ?? '');
-    if (clientEmail === null) return;
-    setBusy(r.id); setToast('');
-    try {
-      const res = await fetch(`/api/onboarding/links/${r.token}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyName, directorName, clientEmail }),
-      });
-      if (res.ok) { setToast('✏️ Client details updated'); load(); }
-      else setToast('❌ Update failed');
-    } finally { setBusy(null); }
-  };
+  const done = (message: string) => { setToast(message); load(); };
 
   const clearAll = async () => {
     if (!confirm('Delete ALL client data for a fresh start? Every client, letter, clearance and document record will be removed. This cannot be undone.')) return;
@@ -466,18 +392,6 @@ export default function ClientsPage() {
                   <p className="text-sm text-gray-500">{r.directorName ? `${r.directorName} · ` : ''}{r.clientEmail || 'no email yet'}</p>
                 </Link>
                 <div className="flex items-center gap-2 flex-shrink-0">
-                  {/* The handover checklist. Without a way in from here it is
-                      reachable only by typing a URL, which means it does not
-                      exist as far as the person doing the work is concerned. */}
-                  {r.token && (
-                    <Link
-                      href={`/staff/handover/${r.token}`}
-                      className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-gray-700 border border-gray-200 hover:bg-gray-50"
-                      title="What we still need from the previous accountant, the client and HMRC"
-                    >
-                      Handover
-                    </Link>
-                  )}
                   {isDraft && (
                     <Link
                       href={resumeHref}
@@ -498,39 +412,7 @@ export default function ClientsPage() {
                       {busy === r.id ? <RefreshCw size={13} className="animate-spin" /> : <BellRing size={13} />} Remind
                     </button>
                   )}
-                  {!isDraft && (
-                    <Link
-                      href={`/onboarding/services?firm=${r.firmSlug ?? 'gns'}&companyNumber=${encodeURIComponent(r.companyNumber ?? '')}&directorEmail=${encodeURIComponent(r.clientEmail)}`}
-                      className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-gray-300 text-gray-700 hover:border-gray-500"
-                      title="Start a new engagement with this client's details pre-filled"
-                    >
-                      <FilePlus2 size={13} /> New Engagement
-                    </Link>
-                  )}
-                  {/* Move client to another firm */}
-                  <div className="relative flex items-center" title="Move this client to another firm">
-                    <Building2 size={13} className="absolute left-1.5 text-gray-400 pointer-events-none" />
-                    <select
-                      value={r.firmSlug ?? 'gns'}
-                      onChange={(e) => moveFirm(r, e.target.value)}
-                      disabled={busy === r.id}
-                      className="appearance-none pl-6 pr-6 py-2 rounded-lg text-xs font-semibold border border-gray-300 text-gray-700 bg-white hover:border-gray-500 cursor-pointer focus:outline-none focus:ring-2 focus:ring-purple-300"
-                    >
-                      {Object.entries(FIRMS).map(([slug, f]) => <option key={slug} value={slug}>{f.label}</option>)}
-                    </select>
-                  </div>
-                  <button onClick={() => editClient(r)} disabled={busy === r.id} className="p-2 text-gray-400 hover:text-blue-600" title="Edit client details">
-                    <Pencil size={15} />
-                  </button>
-                  <button onClick={() => del(r)} disabled={busy === r.id} className="p-2 text-gray-400 hover:text-amber-600" title="Archive client (nothing is deleted)">
-                    <Trash2 size={15} />
-                  </button>
-                  <button onClick={() => hardDelete(r)} disabled={busy === r.id} className="p-2 text-gray-300 hover:text-red-600" title="Permanently delete (admin only) — destroys the record and its AML trail. Use Archive for real clients.">
-                    <XOctagon size={15} />
-                  </button>
-                  <Link href={detailHref} className="p-2 text-gray-400 hover:text-gray-700">
-                    <ArrowRight size={16} />
-                  </Link>
+                  <ClientMenu client={r} onDone={done} />
                 </div>
               </div>
 
@@ -574,14 +456,7 @@ export default function ClientsPage() {
                               </div>
                             </Link>
                             <div className="flex items-center gap-1 flex-shrink-0">
-                              <button onClick={() => del(h)} disabled={busy === h.id}
-                                className="p-1.5 text-gray-400 hover:text-amber-600" title="Archive this engagement">
-                                <Trash2 size={13} />
-                              </button>
-                              <button onClick={() => hardDelete(h)} disabled={busy === h.id}
-                                className="p-1.5 text-gray-300 hover:text-red-600" title="Delete this engagement permanently">
-                                <XOctagon size={13} />
-                              </button>
+                              <ClientMenu client={h} onDone={done} />
                               <Link href={hHref} className="p-1.5 text-gray-400 hover:text-gray-700"><ArrowRight size={14} /></Link>
                             </div>
                           </div>

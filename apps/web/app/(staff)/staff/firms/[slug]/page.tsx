@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { gbp } from '@/lib/fees';
+import { ClientMenu } from '../../_client-menu';
 import {
   ArrowLeft, Building2, TrendingUp, Clock, CheckCircle2, XCircle,
   AlertTriangle, Mail, RefreshCw, Plus, ChevronRight, Users, PoundSterling,
@@ -65,6 +66,7 @@ export default function FirmDashboard() {
 
   const [data, setData] = useState<FirmStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState('');
   const [followUpLoading, setFollowUpLoading] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'sent' | 'accepted' | 'expired' | 'draft' | 'clearance' | 'all'>('sent');
 
@@ -197,6 +199,7 @@ export default function FirmDashboard() {
       </div>
 
       <div className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+        {notice && <div role="status" className="px-4 py-3 rounded-xl bg-gray-900 text-white text-sm">{notice}</div>}
 
         {/* KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
@@ -364,6 +367,7 @@ export default function FirmDashboard() {
                                 {l.prevAccountantFollowUpCount > 0 ? `Chase (${l.prevAccountantFollowUpCount})` : 'Chase'}
                               </button>
                             )}
+                            <span className="ml-auto"><ClientMenu client={{ ...l, firmSlug: slug }} onDone={(m) => { setNotice(m); load(); }} /></span>
                           </div>
                         </td>
                       </tr>

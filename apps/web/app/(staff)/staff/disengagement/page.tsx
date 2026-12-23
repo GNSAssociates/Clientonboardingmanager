@@ -15,7 +15,7 @@
  * the file has to stand up years later.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import {
   RefreshCw, ChevronLeft, FileText, Search, Plus, X,
@@ -82,6 +82,16 @@ export default function DisengagementPage() {
       .finally(() => setLoading(false));
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  // A client's menu links here with ?client=<token>: open that client straight away, once.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || !rows.length) return;
+    asked.current = true;
+    const token = new URLSearchParams(window.location.search).get('client');
+    const hit = token && rows.find((r) => r.token === token && r.status === 'accepted' && !r.disengagedAt);
+    if (hit) setChosen(hit);
+  }, [rows]);
 
   const clients = rows.filter((r) => r.status === 'accepted');
   const needle = q.trim().toLowerCase();

@@ -1,6 +1,7 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { RefreshCw, FileText, Filter, Eye, Download, FileSignature, FileJson } from 'lucide-react';
+import { ClientMenu } from '../_client-menu';
 
 interface LinkRow {
   id: string;
@@ -35,20 +36,23 @@ export default function LettersPage() {
   const [rows, setRows] = useState<LinkRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [firmFilter, setFirmFilter] = useState('all');
+  const [notice, setNotice] = useState('');
 
-  useEffect(() => {
+  const load = useCallback(() => {
     fetch('/api/onboarding/links/list')
       .then((r) => r.json())
       .then((data: LinkRow[]) => setRows(Array.isArray(data) ? data : []))
       .catch(() => setRows([]))
       .finally(() => setLoading(false));
   }, []);
+  useEffect(() => { load(); }, [load]);
 
   const letters = rows.filter((r) => r.sendMode !== 'details_only');
   const filtered = firmFilter === 'all' ? letters : letters.filter((r) => r.firmSlug === firmFilter);
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
+      {notice && <div role="status" className="px-4 py-3 rounded-xl bg-gray-900 text-white text-sm">{notice}</div>}
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Engagement Letters</h1>
@@ -123,6 +127,7 @@ export default function LettersPage() {
                       className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-gray-300 text-gray-700 hover:border-gray-500">
                       <FileJson size={13} /> Client
                     </a>
+                    <ClientMenu client={r} onDone={(m) => { setNotice(m); load(); }} />
                   </div>
                 </div>
               </div>

@@ -1,7 +1,8 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { RefreshCw, UserSearch, Filter, Phone, Mail } from 'lucide-react';
+import { ClientMenu } from '../_client-menu';
 
 interface LinkRow {
   id: string;
@@ -28,14 +29,16 @@ export default function AccountantsPage() {
   const [rows, setRows] = useState<LinkRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [firmFilter, setFirmFilter] = useState('all');
+  const [notice, setNotice] = useState('');
 
-  useEffect(() => {
+  const load = useCallback(() => {
     fetch('/api/onboarding/links/list')
       .then((r) => r.json())
       .then((data: LinkRow[]) => setRows(Array.isArray(data) ? data : []))
       .catch(() => setRows([]))
       .finally(() => setLoading(false));
   }, []);
+  useEffect(() => { load(); }, [load]);
 
   // Only clients who have provided previous accountant details
   const withAccountant = rows.filter((r) => r.prevAccountantFirmName || r.prevAccountantEmail);
@@ -43,6 +46,7 @@ export default function AccountantsPage() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
+      {notice && <div role="status" className="px-4 py-3 rounded-xl bg-gray-900 text-white text-sm">{notice}</div>}
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Previous Accountants</h1>
@@ -76,7 +80,7 @@ export default function AccountantsPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-gray-50">
-                  {['Client / Company', 'Director', 'Our Firm', 'Previous Accountant Firm', 'Email', 'Phone', 'Provided'].map((h) => (
+                  {['Client / Company', 'Director', 'Our Firm', 'Previous Accountant Firm', 'Email', 'Phone', 'Provided', ''].map((h) => (
                     <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
@@ -117,6 +121,7 @@ export default function AccountantsPage() {
                       <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">
                         {r.acceptedAt ? new Date(r.acceptedAt).toLocaleDateString('en-GB') : '—'}
                       </td>
+                      <td className="px-2 py-3 text-right"><ClientMenu client={r} onDone={(m) => { setNotice(m); load(); }} /></td>
                     </tr>
                   );
                 })}
