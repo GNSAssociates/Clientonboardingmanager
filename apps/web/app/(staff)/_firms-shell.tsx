@@ -41,7 +41,7 @@ export function FirmsShell({ name, partner, children }: { name: string | null | 
           </Link>
           {partner && (
             <nav className="flex items-center gap-1 overflow-x-auto">
-              {tab('/staff/firms', <><Building2 size={14} /> Overview</>, path === '/staff/firms')}
+              {tab('/staff/firms', <><Building2 size={14} /> Overview</>, path.startsWith('/staff/firms'))}
             </nav>
           )}
           <div className="ml-auto flex items-center gap-1 shrink-0">

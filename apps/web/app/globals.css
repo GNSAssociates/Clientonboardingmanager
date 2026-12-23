@@ -118,3 +118,8 @@ body {
   /* Keep the ring, drop the pulsing. */
   .gns-guide { animation: none; }
 }
+
+/* Firms Overview: a quick fade between drill-down pages (no slide, so moving feels instant). */
+@keyframes fo-fade { from { opacity: .35; } to { opacity: 1; } }
+.fo-fade { animation: fo-fade .18s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .fo-fade { animation: none; } }
