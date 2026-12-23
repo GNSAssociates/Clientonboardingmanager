@@ -39,7 +39,7 @@ export default function OutstandingHandovers() {
   }, []);
 
   // Nothing to say is said by saying nothing.
-  if (failed || !data || !data.clients.length) return null;
+  if (failed || !data || !data.clients?.length) return null;
 
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">

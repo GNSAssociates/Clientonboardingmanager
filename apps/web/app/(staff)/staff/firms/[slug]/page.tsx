@@ -141,9 +141,9 @@ export default function FirmDashboard() {
     },
     {
       label: 'Monthly Revenue',
-      value: `£${stats.monthlyRevenue.toLocaleString('en-GB', { minimumFractionDigits: 2 })}`,
+      value: `${gbp(stats.monthlyRevenue)}`,
       icon: PoundSterling,
-      sub: `£${stats.annualRevenue.toLocaleString('en-GB', { minimumFractionDigits: 2 })} annually`,
+      sub: `${gbp(stats.annualRevenue)} annually`,
       color: '#0891b2',
       bg: 'bg-white',
     },

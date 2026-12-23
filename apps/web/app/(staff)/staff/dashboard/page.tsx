@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import OutstandingHandovers from './OutstandingHandovers';
 import Link from 'next/link';
+import { gbp } from '@/lib/fees';
 import Image from 'next/image';
 import {
   Users, PoundSterling, Clock, CheckCircle2, AlertTriangle, TrendingUp,
@@ -43,10 +44,6 @@ const FIRM_LOGOS: Record<string, string> = {
   llp: '/logos/gns.png',
   galaxy: '/logos/galaxy.png',
 };
-
-function fmt(n: number) {
-  return n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
 
 function MiniBar({ value, max, color }: { value: number; max: number; color: string }) {
   const pct = max > 0 ? Math.round((value / max) * 100) : 0;
@@ -101,8 +98,8 @@ export default function MasterDashboard() {
     {
       label: 'Monthly Revenue',
       href: '/staff/clients?status=accepted',
-      value: `£${fmt(totals.monthlyRevenue)}`,
-      sub: `£${fmt(totals.annualRevenue)} annually`,
+      value: `${gbp(totals.monthlyRevenue)}`,
+      sub: `${gbp(totals.annualRevenue)} annually`,
       icon: PoundSterling,
       color: '#0891b2',
       trend: 'All firms combined',
@@ -208,10 +205,10 @@ export default function MasterDashboard() {
             </div>
             <div className="text-right">
               <p className="text-xl font-bold text-gray-900">
-                £{fmt(totals.monthlyRevenue)}
+                {gbp(totals.monthlyRevenue)}
                 <span className="text-sm font-normal text-gray-400">/month</span>
               </p>
-              <p className="text-xs text-gray-400">£{fmt(totals.annualRevenue)}/year</p>
+              <p className="text-xs text-gray-400">{gbp(totals.annualRevenue)}/year</p>
             </div>
           </div>
           <div className="space-y-4">
@@ -224,7 +221,7 @@ export default function MasterDashboard() {
                     <span className="text-xs text-gray-400 hidden sm:inline">{f.accepted} clients</span>
                   </div>
                   <span className="text-sm font-bold" style={{ color: f.accentColor }}>
-                    £{fmt(f.monthlyRevenue)}/mo
+                    {gbp(f.monthlyRevenue)}/mo
                   </span>
                 </div>
                 <div className="h-2.5 bg-gray-100 rounded-full overflow-hidden">
@@ -290,7 +287,7 @@ export default function MasterDashboard() {
                       <div className="flex items-center justify-between">
                         <div>
                           <p className="text-lg font-bold" style={{ color: f.accentColor }}>
-                            £{fmt(f.monthlyRevenue)}
+                            {gbp(f.monthlyRevenue)}
                           </p>
                           <p className="text-xs text-gray-400">per month + VAT</p>
                         </div>
