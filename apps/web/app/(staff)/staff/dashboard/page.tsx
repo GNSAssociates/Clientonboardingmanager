@@ -91,6 +91,7 @@ export default function MasterDashboard() {
   const globalKpis = [
     {
       label: 'Active Clients',
+      href: '/staff/clients?status=accepted',
       value: totals.accepted,
       sub: `${totals.total} total onboardings`,
       icon: Users,
@@ -99,6 +100,7 @@ export default function MasterDashboard() {
     },
     {
       label: 'Monthly Revenue',
+      href: '/staff/clients?status=accepted',
       value: `£${fmt(totals.monthlyRevenue)}`,
       sub: `£${fmt(totals.annualRevenue)} annually`,
       icon: PoundSterling,
@@ -107,6 +109,7 @@ export default function MasterDashboard() {
     },
     {
       label: 'Awaiting Signature',
+      href: '/staff/clients?status=sent',
       value: totals.sent,
       sub: 'Engagement links sent',
       icon: Clock,
@@ -115,6 +118,7 @@ export default function MasterDashboard() {
     },
     {
       label: 'Completion Rate',
+      href: '/staff/clients?status=all',
       value: `${conversionRate}%`,
       sub: `${totals.accepted} signed of ${totals.total}`,
       icon: TrendingUp,
@@ -172,7 +176,7 @@ export default function MasterDashboard() {
           {globalKpis.map((kpi, i) => {
             const Icon = kpi.icon;
             return (
-              <div key={kpi.label} className="gns-reveal gns-press bg-white rounded-2xl border border-gray-100 shadow-sm p-5 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300" style={{ animationDelay: `${i * 70}ms` }}>
+              <Link key={kpi.label} href={kpi.href} className="block gns-reveal gns-press bg-white rounded-2xl border border-gray-100 shadow-sm p-5 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300" style={{ animationDelay: `${i * 70}ms` }}>
                 <div className="flex items-start justify-between mb-3">
                   <div className="gns-float w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: kpi.color + '15', animationDelay: `${i * 300}ms` }}>
                     <Icon size={18} style={{ color: kpi.color }} />
@@ -182,7 +186,7 @@ export default function MasterDashboard() {
                 <p className="text-2xl font-bold text-gray-900 mb-0.5">{kpi.value}</p>
                 <p className="text-xs font-semibold text-gray-500">{kpi.label}</p>
                 <p className="text-xs text-gray-400 mt-0.5">{kpi.sub}</p>
-              </div>
+              </Link>
             );
           })}
         </div>
@@ -349,17 +353,17 @@ export default function MasterDashboard() {
           </div>
           <div className="grid grid-cols-3 gap-4">
             {[
-              { label: 'Awaiting Signature', value: totals.sent, color: '#f59e0b', icon: Clock },
-              { label: 'Signed & Active', value: totals.accepted, color: '#22c55e', icon: CheckCircle2 },
-              { label: 'Expired / Lapsed', value: totals.expired, color: '#ef4444', icon: AlertTriangle },
+              { label: 'Awaiting Signature', href: '/staff/clients?status=sent', value: totals.sent, color: '#f59e0b', icon: Clock },
+              { label: 'Signed & Active', href: '/staff/clients?status=accepted', value: totals.accepted, color: '#22c55e', icon: CheckCircle2 },
+              { label: 'Expired / Lapsed', href: '/staff/clients?status=expired', value: totals.expired, color: '#ef4444', icon: AlertTriangle },
             ].map((item) => {
               const Icon = item.icon;
               return (
-                <div key={item.label} className="text-center p-4 rounded-xl bg-white/5 border border-white/10">
+                <Link key={item.label} href={item.href} className="block hover:bg-white/10 text-center p-4 rounded-xl bg-white/5 border border-white/10">
                   <Icon size={20} className="mx-auto mb-2" style={{ color: item.color }} />
                   <p className="text-2xl font-bold" style={{ color: item.color }}>{item.value}</p>
                   <p className="text-xs text-white/50 mt-1">{item.label}</p>
-                </div>
+                </Link>
               );
             })}
           </div>

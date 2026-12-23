@@ -14,6 +14,7 @@ import { ArrowUpDown, ChevronRight, Download, Printer, Search, X } from 'lucide-
 import { useView } from '../../_lib/data';
 import { ComingWithCrm, Crumbs, Due, EsignText, FirmDot, Flags, Gate, Page, Services, useRowNav } from '../../_lib/ui';
 import {
+  inView, ownerLabel,
   SERVICE_LABEL, accDays, ageDays, clientName, closed, csDays, dueInWin, dueTone, firmInfo, firstAccounts, flagsFor, gbp, go, has, labelFor,
   matches, metricById, overdue, penalty, safeDecode, uk, type Client, type Data, type Esign, type ServiceKey, type View,
 } from '../../_lib/model';
@@ -59,7 +60,7 @@ function ClientList({ data, view, id }: { data: Data; view: View; id: string }) 
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Exactly the dashboard's count: same firm, same window, same rule.
-  const behind = useMemo(() => (m?.test ? data.clients.filter((c) => (firm === 'all' || c.firm === firm) && m.test!(c, win)) : []), [data, firm, m, win]);
+  const behind = useMemo(() => (m?.test ? data.clients.filter((c) => inView(c, view) && m.test!(c, win)) : []), [data, view, m, win]);
   const list = useMemo(() => {
     const rows = behind.filter((c) => (!svc || has(c, svc)) && (!esign || c.esign === esign) && (!onlyWin || dueInWin(c, win) || overdue(c)) && matches(c, needle));
     const nextDue = (c: Client) => [accDays(c), csDays(c)].filter((n): n is number => n !== null).sort((a, b) => a - b)[0] ?? 99999;
@@ -142,7 +143,7 @@ function ClientList({ data, view, id }: { data: Data; view: View; id: string }) 
       <header>
         <h1 className="text-2xl font-bold text-gray-900">{label} <span className="text-gray-600 font-normal tabular-nums">({behind.length.toLocaleString('en-GB')})</span></h1>
         <p className="text-sm text-gray-600 mt-1">
-          {firm === 'all' ? 'All firms' : firmInfo(firm).label}{!m.fixed && id !== 'all' && ` · looking ${win} days ahead`}{fees > 0 && ` · ${gbp(fees)} a year in fees`}. Press a client to open their summary.
+          {view.owner && `${ownerLabel(view.owner)} · `}{firm === 'all' ? 'All firms' : firmInfo(firm).label}{!m.fixed && id !== 'all' && ` · looking ${win} days ahead`}{fees > 0 && ` · ${gbp(fees)} a year in fees`}. Press a client to open their summary.
         </p>
       </header>
 

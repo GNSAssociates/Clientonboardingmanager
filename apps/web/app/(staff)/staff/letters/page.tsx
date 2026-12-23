@@ -95,7 +95,7 @@ export default function LettersPage() {
                       {r.partnerName && <span className="text-xs text-gray-400">Partner: {r.partnerName}</span>}
                     </div>
                     <p className="font-bold text-gray-900">
-                      {r.companyName}
+                      <a href={`/staff/clients/${r.token}`} className="hover:text-blue-700 hover:underline">{r.companyName}</a>
                       {r.companyNumber && <span className="font-normal text-gray-400 text-sm ml-2">· {r.companyNumber}</span>}
                     </p>
                     <p className="text-sm text-gray-500">

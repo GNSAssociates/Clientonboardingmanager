@@ -29,6 +29,7 @@ export async function GET(req: NextRequest) {
       expired: stats.expired,
       links: stats.links.map((link) => ({
         id: link.id,
+        token: link.token,
         companyName: link.companyName,
         clientEmail: link.clientEmail,
         status: link.status,

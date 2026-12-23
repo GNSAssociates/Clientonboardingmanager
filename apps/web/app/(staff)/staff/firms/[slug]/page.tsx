@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { gbp } from '@/lib/fees';
 import {
   ArrowLeft, Building2, TrendingUp, Clock, CheckCircle2, XCircle,
   AlertTriangle, Mail, RefreshCw, Plus, ChevronRight, Users, PoundSterling,
@@ -19,7 +20,8 @@ interface LinkRow {
   expiresAt: string;
   acceptedAt: string | null;
   createdAt: string;
-  services: Array<{ name: string; price: number }> | null;
+  /** The engagement's recurring fee a year, worked out as the letter does. */
+  annualFee: number;
   prevAccountantEmail: string | null;
   prevAccountantFirmName: string | null;
   clientFollowUpCount: number;
@@ -64,7 +66,7 @@ export default function FirmDashboard() {
   const [data, setData] = useState<FirmStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [followUpLoading, setFollowUpLoading] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'signed' | 'clearance'>('all');
+  const [activeTab, setActiveTab] = useState<'sent' | 'accepted' | 'expired' | 'draft' | 'clearance' | 'all'>('sent');
 
   const load = useCallback(() => {
     setLoading(true);
@@ -115,10 +117,9 @@ export default function FirmDashboard() {
   const accent = firm.accentColor;
 
   const filteredLinks = links.filter((l) => {
-    if (activeTab === 'pending') return l.status === 'sent';
-    if (activeTab === 'signed') return l.status === 'accepted';
+    if (activeTab === 'all') return true;
     if (activeTab === 'clearance') return l.status === 'accepted' && l.prevAccountantEmail;
-    return true;
+    return l.status === activeTab;
   });
 
   const kpis = [
@@ -252,10 +253,12 @@ export default function FirmDashboard() {
           {/* Tabs */}
           <div className="flex border-b border-gray-100 px-6 pt-5">
             {([
-              { key: 'all', label: 'All' },
-              { key: 'pending', label: `Pending (${stats.sent})` },
-              { key: 'signed', label: `Signed (${stats.accepted})` },
-              { key: 'clearance', label: `Clearance Needed` },
+              { key: 'sent', label: `Sent (${stats.sent})` },
+              { key: 'accepted', label: `Signed (${stats.accepted})` },
+              { key: 'expired', label: `Expired (${stats.expired})` },
+              { key: 'draft', label: `Draft (${links.filter((l) => l.status === 'draft').length})` },
+              { key: 'clearance', label: 'Clearance Needed' },
+              { key: 'all', label: `All (${links.length})` },
             ] as const).map((tab) => (
               <button
                 key={tab.key}
@@ -293,12 +296,16 @@ export default function FirmDashboard() {
                 </thead>
                 <tbody className="divide-y divide-gray-50">
                   {filteredLinks.map((l) => {
-                    const monthly = (l.services ?? []).reduce((s, sv) => s + sv.price, 0);
+                    const monthly = l.annualFee / 12;
+                    // A draft opens where it was left; anything sent opens the client.
+                    const open = l.status === 'draft' ? `/onboarding/services?draft=${l.token}&firm=${slug}` : `/staff/clients/${l.token}`;
                     return (
                       <tr key={l.id} className="hover:bg-gray-50 transition-colors">
                         <td className="px-6 py-4">
-                          <p className="text-sm font-semibold text-gray-900">{l.companyName || '—'}</p>
-                          <p className="text-xs text-gray-400 font-mono">{l.companyNumber || '—'}</p>
+                          <Link href={open} className="group block rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
+                            <span className="block text-sm font-semibold text-gray-900 group-hover:text-blue-700 group-hover:underline">{l.companyName || l.directorName || l.clientEmail || 'Untitled draft'}</span>
+                            <span className="block text-xs text-gray-400 font-mono">{l.companyNumber || '—'}</span>
+                          </Link>
                         </td>
                         <td className="px-4 py-4">
                           <p className="text-sm text-gray-700">{l.directorName || '—'}</p>
@@ -316,8 +323,8 @@ export default function FirmDashboard() {
                         <td className="px-4 py-4">
                           {monthly > 0 ? (
                             <>
-                              <p className="text-sm font-semibold text-gray-900">£{monthly.toFixed(2)}/mo</p>
-                              <p className="text-xs text-gray-400">£{(monthly * 12).toFixed(0)}/yr</p>
+                              <p className="text-sm font-semibold text-gray-900">{gbp(monthly)}/mo</p>
+                              <p className="text-xs text-gray-400">{gbp(l.annualFee)}/yr</p>
                             </>
                           ) : <span className="text-xs text-gray-300">—</span>}
                         </td>
@@ -380,7 +387,7 @@ export default function FirmDashboard() {
                       {stats.expiringWithin7Days} engagement link{stats.expiringWithin7Days !== 1 ? 's' : ''} expiring within 7 days
                     </p>
                     <p className="text-xs text-amber-700 mt-1">
-                      Switch to the "Pending" tab and send reminders before they expire.
+                      Switch to the "Sent" tab and send reminders before they expire.
                     </p>
                   </div>
                 </div>

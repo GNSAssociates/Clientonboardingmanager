@@ -176,7 +176,11 @@ export async function listAllLinks(tx: Tx) {
     .orderBy(desc(onboardingLinks.createdAt));
 }
 
-export async function getStatsByFirmSlug(tx: Tx, firmSlug: string) {
+/** What one engagement brings in a month. Passed in by the app, which holds the one
+ *  definition of a fee (apps/web/lib/fees.ts): adding prices up here ignored their frequency. */
+type MonthlyFee = (link: { services: unknown; letterMeta: unknown }) => number;
+
+export async function getStatsByFirmSlug(tx: Tx, firmSlug: string, monthlyFee: MonthlyFee) {
   const links = await listLinksByFirmSlug(tx, firmSlug);
   const sent = links.filter((l) => l.status === "sent").length;
   const accepted = links.filter((l) => l.status === "accepted").length;
@@ -187,18 +191,15 @@ export async function getStatsByFirmSlug(tx: Tx, firmSlug: string) {
     return diff > 0 && diff < 7 * 24 * 60 * 60 * 1000;
   }).length;
   const monthlyRevenue = links
-    .filter((l) => l.status === "accepted" && l.services)
-    .reduce((sum, l) => {
-      const svcs = l.services as Array<{ price: number }> ?? [];
-      return sum + svcs.reduce((s, sv) => s + sv.price, 0);
-    }, 0);
+    .filter((l) => l.status === "accepted")
+    .reduce((sum, l) => sum + monthlyFee(l), 0);
   const pendingClearance = links.filter(
     (l) => l.status === "accepted" && l.prevAccountantEmail && !l.prevAccountantFollowUpSentAt
   ).length;
   return { total: links.length, sent, accepted, expired, expiringWithin7Days, monthlyRevenue, pendingClearance, links };
 }
 
-export async function getAllFirmsStats(tx: Tx) {
+export async function getAllFirmsStats(tx: Tx, monthlyFee: MonthlyFee) {
   const links = await listAllLinks(tx);
   const slugs = [...new Set(links.map((l) => l.firmSlug ?? "gns"))];
   return slugs.map((slug) => {
@@ -207,11 +208,8 @@ export async function getAllFirmsStats(tx: Tx) {
     const sent = firmLinks.filter((l) => l.status === "sent").length;
     const expired = firmLinks.filter((l) => l.status === "expired").length;
     const monthlyRevenue = firmLinks
-      .filter((l) => l.status === "accepted" && l.services)
-      .reduce((sum, l) => {
-        const svcs = l.services as Array<{ price: number }> ?? [];
-        return sum + svcs.reduce((s, sv) => s + sv.price, 0);
-      }, 0);
+      .filter((l) => l.status === "accepted")
+      .reduce((sum, l) => sum + monthlyFee(l), 0);
     return { slug, total: firmLinks.length, sent, accepted, expired, monthlyRevenue };
   });
 }

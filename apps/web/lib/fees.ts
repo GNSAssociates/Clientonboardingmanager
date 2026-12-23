@@ -79,6 +79,23 @@ export function feeTotals(services: FeeService[] | null | undefined): FeeTotals 
   };
 }
 
+/**
+ * Everything an engagement charges for: its services plus the extra fee lines typed
+ * into the letter. An extra line with no frequency is one-off, as the letter treats it.
+ */
+export function engagementServices(services: unknown, letterMeta: unknown): FeeService[] {
+  const list = (Array.isArray(services) ? services : []) as FeeService[];
+  const extra = (letterMeta as { customFees?: unknown } | null)?.customFees;
+  const lines = (Array.isArray(extra) ? extra : []) as Array<{ title?: string; description?: string; price?: number; frequency?: string }>;
+  return [
+    ...list,
+    ...lines.filter((c) => (c.description ?? '').trim() && Number(c.price)).map((c) => ({
+      name: (c.title || c.description || '').trim(), price: Number(c.price),
+      frequency: c.frequency === 'one-off' ? undefined : c.frequency, oneoff: !c.frequency || c.frequency === 'one-off',
+    })),
+  ];
+}
+
 /** "£1,234.56" — one money format, so screens can't drift apart on that either. */
 export function gbp(n: number): string {
   return `£${n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

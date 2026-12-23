@@ -1,17 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getStatsByFirmSlug } from "@gns/db";
 import { getFirm } from "@/lib/firms";
+import { getSession } from "@/lib/auth/session";
+import { engagementServices, feeTotals } from "@/lib/fees";
 
 export async function GET(
   _req: NextRequest,
   { params }: { params: { slug: string } }
 ) {
+  // Client names, emails and signing links: staff only.
+  if (!getSession()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
     const firm = getFirm(params.slug);
     const db = getDb();
-    const stats = await db.transaction((tx) => getStatsByFirmSlug(tx, params.slug));
+    const stats = await db.transaction((tx) => getStatsByFirmSlug(tx, params.slug, (l) => feeTotals(engagementServices(l.services, l.letterMeta)).monthly));
 
-    const recentLinks = stats.links.slice(0, 20).map((l) => ({
+    const recentLinks = stats.links.map((l) => ({
       id: l.id,
       token: l.token,
       companyName: l.companyName,
@@ -22,7 +26,7 @@ export async function GET(
       expiresAt: l.expiresAt,
       acceptedAt: l.acceptedAt,
       createdAt: l.createdAt,
-      services: l.services,
+      annualFee: feeTotals(engagementServices(l.services, l.letterMeta)).annual,
       prevAccountantEmail: l.prevAccountantEmail,
       prevAccountantFirmName: l.prevAccountantFirmName,
       clientFollowUpCount: l.clientFollowUpCount,

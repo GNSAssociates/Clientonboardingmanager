@@ -5,6 +5,7 @@ import type { AuthSession } from "@gns/core";
 import { getSession } from "@/lib/auth/session";
 import { ensureCrmTables } from "@/lib/crm-sync";
 import { ensureHandoverColumns } from "@/lib/handover-store";
+import { engagementServices, feeTotals } from "@/lib/fees";
 
 /**
  * Firms Overview: the partners' view of every client, by firm.
@@ -21,6 +22,23 @@ import { ensureHandoverColumns } from "@/lib/handover-store";
  * Tasks, notes, VAT due dates and staff hours come from the CRM's task system
  * once its API exposes them; the fields are here (empty) so the page is ready.
  */
+
+let bookReady: Promise<void> | null = null;
+/**
+ * What the book needs beyond Companies House data, one row per CRM company.
+ * Both tables are filled by the nightly refresh: client_portfolio from the CRM (once it
+ * shares the owner, VAT quarter and fee), client_volume from the paperwork read in the invoice app.
+ */
+function ensureBookTables(): Promise<void> {
+  bookReady ??= (async () => {
+    const db = getDb();
+    await db.execute(sql.raw(`CREATE TABLE IF NOT EXISTS client_portfolio (
+      crm_id text PRIMARY KEY, owner text, vat_month int CHECK (vat_month BETWEEN 1 AND 12), annual_fee numeric, updated_at timestamptz NOT NULL DEFAULT now())`));
+    await db.execute(sql.raw(`CREATE TABLE IF NOT EXISTS client_volume (
+      crm_id text NOT NULL, month date NOT NULL, files int NOT NULL, invoices int NOT NULL, bank_lines int NOT NULL, PRIMARY KEY (crm_id, month))`));
+  })().catch((e) => { bookReady = null; throw e; });
+  return bookReady;
+}
 
 /** Partners and admins only: this shows every firm's whole client list. */
 export function partnerSession(): AuthSession | null {
@@ -63,20 +81,6 @@ export function serviceKeys(id: string, name: string): ServiceKey[] {
   return out.length ? out : ["other"];
 }
 
-/** £ a year for one service line, from its price and frequency (one-off fees are left out by the caller). */
-export function annualise(price: number | null, frequency: string | null): number | null {
-  if (price === null || !Number.isFinite(price)) return null;
-  const f = (frequency ?? "").toLowerCase();
-  // Most specific first: "6-monthly" is not monthly, "bi-weekly" is not weekly.
-  if (/half|semi|bi.?annual|6.?month/.test(f)) return price * 2;
-  if (/fortnight|bi.?week/.test(f)) return price * 26;
-  if (/bi.?month/.test(f)) return price * 6;
-  if (/quarter|3.?month/.test(f)) return price * 4;
-  if (/week/.test(f)) return price * 52;
-  if (/month/.test(f)) return price * 12;
-  return price; // annual, yearly, one-off, or not stated
-}
-
 export type Esign = "none" | "draft" | "sent" | "signed" | "expired";
 
 export interface OverviewClient {
@@ -109,6 +113,11 @@ export interface OverviewClient {
   // from the CRM task system, when it arrives
   tasks: Array<{ id: string; title: string; status: string; dueDate: string | null; staff: string | null; notes: string | null; updatedAt: string | null }>;
   vatDue: string | null;
+  // the book: from the CRM once it shares them, and the invoice app's own records
+  owner: string | null;            // portfolio owner (PFO)
+  vatMonth: number | null;         // a month (1-12) a VAT quarter ends in
+  crmFee: number | null;           // £ a year, from the CRM
+  volume: Array<{ month: string; files: number; invoices: number; bankLines: number }>; // oldest first
 }
 
 const d = (v: unknown) => (v ? String(v).slice(0, 10) : null);
@@ -121,17 +130,17 @@ const rank = (status: unknown) => ({ accepted: 3, sent: 2, draft: 1 } as Record<
 const better = (a: Record<string, unknown>, b: Record<string, unknown> | undefined) =>
   !b || rank(a.status) > rank(b.status) || (rank(a.status) === rank(b.status) && String(a.created_at) >= String(b.created_at));
 
-export async function loadOverview(): Promise<{ clients: OverviewClient[]; lastSynced: string | null; sources: { tasks: boolean; hours: boolean; vat: boolean } }> {
-  await Promise.all([ensureCrmTables(), ensureHandoverColumns()]);
+export async function loadOverview(): Promise<{ clients: OverviewClient[]; lastSynced: string | null; sources: { tasks: boolean; hours: boolean; vat: boolean; owners: boolean } }> {
+  await Promise.all([ensureCrmTables(), ensureHandoverColumns(), ensureBookTables()]);
   const db = getDb();
   const q = async (s: ReturnType<typeof sql>) => (await db.execute(s)) as unknown as Array<Record<string, unknown>>;
 
-  const [crm, links, clearances, docs, checklist] = await Promise.all([
+  const [crm, links, clearances, docs, checklist, portfolio, volume] = await Promise.all([
     q(sql`SELECT crm_id, company_name, company_number, client_name, ch_status,
                  accounts_due, confirmation_due, incorporated, synced_at, first_seen_at
           FROM crm_companies WHERE gone_at IS NULL`),
     q(sql`SELECT id, token, company_number, company_name, status, sent_at, accepted_at, created_at, firm_slug,
-                 services, director_name, prev_accountant_firm_name, client_follow_up_count, client_id
+                 services, letter_meta->'customFees' AS custom_fees, director_name, prev_accountant_firm_name, client_follow_up_count, client_id
           FROM onboarding_links WHERE status <> 'archived' ORDER BY created_at`),
     q(sql`SELECT case_id::text AS case_id, client_id::text AS client_id, link_token, status::text AS status,
                  sent_at, received_at, prev_firm_name
@@ -140,7 +149,15 @@ export async function loadOverview(): Promise<{ clients: OverviewClient[]; lastS
           WHERE status NOT IN ('received','verified','approved','uploaded','na') GROUP BY 1`),
     q(sql`SELECT link_token AS token, label, category, status::text AS status FROM checklist_items
           WHERE deleted_at IS NULL AND status::text = 'pending' AND link_token IS NOT NULL`),
+    q(sql`SELECT crm_id, owner, vat_month, annual_fee FROM client_portfolio`),
+    q(sql`SELECT crm_id, to_char(month, 'YYYY-MM') AS month, files, invoices, bank_lines FROM client_volume ORDER BY month`),
   ]);
+  const bookBy = new Map(portfolio.map((r) => [String(r.crm_id), r]));
+  const volBy = new Map<string, OverviewClient["volume"]>();
+  for (const v of volume) {
+    const k = String(v.crm_id);
+    (volBy.get(k) ?? volBy.set(k, []).get(k)!).push({ month: String(v.month), files: Number(v.files), invoices: Number(v.invoices), bankLines: Number(v.bank_lines) });
+  }
 
   // The engagement that counts per company number.
   const linkByNo = new Map<string, Record<string, unknown>>();
@@ -167,8 +184,9 @@ export async function loadOverview(): Promise<{ clients: OverviewClient[]; lastS
                clearance: null, docsPending: 0, checklistPending: [] };
     }
     const token = String(l.token);
-    const raw = (() => { try { return Array.isArray(l.services) ? l.services : JSON.parse(String(l.services ?? "[]")); } catch { return []; } })() as Array<Record<string, unknown>>;
-    const services = (Array.isArray(raw) ? raw : []).filter((s) => s && (s.name || s.id)).map((s) => {
+    const list = (v: unknown) => { try { const x = typeof v === "string" ? JSON.parse(v) : v; return Array.isArray(x) ? x : []; } catch { return []; } };
+    const raw = engagementServices(list(l.services), { customFees: list(l.custom_fees) }) as unknown as Array<Record<string, unknown>>;
+    const services = raw.filter((s) => s && (s.name || s.id)).map((s) => {
       const p = typeof s.price === "number" ? s.price
         : typeof s.price === "string" && s.price.trim() && !Number.isNaN(Number(s.price)) ? Number(s.price) : null;
       return {
@@ -178,10 +196,12 @@ export async function loadOverview(): Promise<{ clients: OverviewClient[]; lastS
         oneOff: s.oneoff === true || /one.?off/i.test(String(s.frequency ?? "")),
         name: String(s.name ?? s.id ?? ""),
         price: p,
-        frequency: (s.frequency as string) ?? null,
+        // No frequency means monthly, as the engagement letter charges it.
+        frequency: (s.frequency as string) || (s.oneoff === true ? null : "monthly"),
       };
     });
-    const fees = services.filter((s) => !s.oneOff).map((s) => annualise(s.price, s.frequency)).filter((n): n is number => n !== null);
+    // The same sum the engagement letter prints.
+    const annual = Math.round(feeTotals(services.map((s) => ({ price: s.price ?? 0, frequency: s.frequency ?? undefined, oneoff: s.oneOff }))).annual);
     const status = String(l.status);
     const esign: Esign = status === "accepted" ? "signed" : status === "sent" ? "sent" : status === "expired" ? "expired" : "draft";
     return {
@@ -195,7 +215,7 @@ export async function loadOverview(): Promise<{ clients: OverviewClient[]; lastS
       onboardingFirm: l.firm_slug ? firmSlug(String(l.firm_slug)) : null,
       onboardingName: (l.company_name as string) ?? null,
       services,
-      annualFee: fees.length ? Math.round(fees.reduce((a, b) => a + b, 0)) : null,
+      annualFee: services.some((s) => !s.oneOff && s.price !== null) ? annual : null,
       prevAccountant: (l.prev_accountant_firm_name as string) ?? null,
       clearance: clearanceFor(l),
       docsPending: docsBy.get(token) ?? 0,
@@ -209,6 +229,7 @@ export async function loadOverview(): Promise<{ clients: OverviewClient[]; lastS
     const t = Date.parse(String(r.synced_at ?? r.first_seen_at ?? ""));
     if (!Number.isNaN(t) && (last === null || t > last)) last = t;
     const l = linkByNo.get(norm(r.company_number));
+    const b = bookBy.get(String(r.crm_id));
     if (l) used.add(String(l.token));
     return {
       key: String(r.crm_id), crmId: String(r.crm_id),
@@ -217,6 +238,8 @@ export async function loadOverview(): Promise<{ clients: OverviewClient[]; lastS
       chStatus: (r.ch_status as string) ?? null, incorporated: d(r.incorporated),
       accountsDue: d(r.accounts_due), confirmationDue: d(r.confirmation_due),
       ...onboardingPart(l), tasks: [], vatDue: null,
+      owner: (b?.owner as string | null)?.trim() || null, vatMonth: b?.vat_month ? Number(b.vat_month) : null,
+      crmFee: b?.annual_fee ? Number(b.annual_fee) : null, volume: volBy.get(String(r.crm_id)) ?? [],
     };
   });
 
@@ -232,7 +255,7 @@ export async function loadOverview(): Promise<{ clients: OverviewClient[]; lastS
       companyName: (l.company_name as string) ?? null, companyNumber: (l.company_number as string) || null,
       firm: firmSlug((l.firm_slug as string) ?? null), inCrm: false,
       chStatus: null, incorporated: null, accountsDue: null, confirmationDue: null,
-      ...onboardingPart(l), tasks: [], vatDue: null,
+      ...onboardingPart(l), tasks: [], vatDue: null, owner: null, vatMonth: null, crmFee: null, volume: [],
     });
   }
 
@@ -240,6 +263,6 @@ export async function loadOverview(): Promise<{ clients: OverviewClient[]; lastS
   return {
     clients,
     lastSynced: last === null ? null : new Date(last).toISOString(),
-    sources: { tasks: false, hours: false, vat: false },
+    sources: { tasks: false, hours: false, vat: clients.some((c) => c.vatMonth !== null), owners: clients.some((c) => c.owner !== null) },
   };
 }

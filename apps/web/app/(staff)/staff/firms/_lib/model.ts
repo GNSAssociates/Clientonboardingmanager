@@ -17,8 +17,10 @@ export interface Client {
   docsPending: number; checklistPending: Array<{ label: string; category: string; status: string }>;
   tasks: Array<{ id: string; title: string; status: string; dueDate: string | null; staff: string | null; notes: string | null; updatedAt: string | null }>;
   vatDue: string | null;
+  owner: string | null; vatMonth: number | null; crmFee: number | null;
+  volume: Array<{ month: string; files: number; invoices: number; bankLines: number }>;
 }
-export interface Data { clients: Client[]; lastSynced: string | null; sources: { tasks: boolean; hours: boolean; vat: boolean } }
+export interface Data { clients: Client[]; lastSynced: string | null; sources: { tasks: boolean; hours: boolean; vat: boolean; owners: boolean } }
 
 export const FIRMS: Record<string, { label: string; short: string; color: string }> = {
   gns: { label: 'GNS Associates Ltd', short: 'GNS', color: '#cc2229' },
@@ -51,7 +53,7 @@ export const left = (n: number) => (n < 0 ? `${plural(-n, 'day')} late` : n === 
 export const nextJan31 = () => { const t = new Date(TODAY()); const y = t.getMonth() === 0 && t.getDate() <= 31 ? t.getFullYear() : t.getFullYear() + 1; return `${y}-01-31`; };
 
 // ── What a partner reads into a client ─────────────────────────────────────
-export const has = (c: Client, k: ServiceKey) => c.services.some((s) => !s.oneOff && (s.keys ?? [s.key]).includes(k));
+export const has = (c: Client, k: ServiceKey) => (k === 'vat' && c.vatMonth !== null) || c.services.some((s) => !s.oneOff && (s.keys ?? [s.key]).includes(k));
 /** Dissolved, liquidated, struck off...: nothing left to file, so not a deadline.
  *  Dormant companies still file dormant accounts and a CS, so they stay in. */
 export const closed = (c: Client) => !!c.chStatus && /dissolv|liquidat|struck|removed|closed|receiver|administration|insolv|converted/i.test(c.chStatus);
@@ -112,6 +114,42 @@ export const ctPayDue = (c: Client) => (ctApplies(c) ? fmtIso(dateOnly(c.account
 export const ct600Due = (c: Client) => (ctApplies(c) ? addMonths(c.accountsDue!, 3) : null);
 /** Strike-off risk: a proposal at Companies House, or a confirmation statement 28+ days late. */
 export const strikeRisk = (c: Client) => strikeOff(c) || (csDays(c) ?? 0) < -28;
+
+// ── The book: portfolio owner, last VAT quarter, fees and past volume ──────
+/** The address word for clients the CRM names no owner for. */
+export const NO_OWNER = 'none';
+export const ownerKey = (c: Client) => c.owner ?? NO_OWNER;
+export const ownerLabel = (o: string) => (o === NO_OWNER ? 'No owner yet' : o);
+export const inView = (c: Client, v: View) => (v.firm === 'all' || c.firm === v.firm) && (!v.owner || ownerKey(c) === v.owner);
+/**
+ * The VAT quarter that ended most recently, and when its return is due (one month and
+ * 7 days after). Null when we do not know which months the client's quarters end in.
+ */
+export const lastVat = (c: Client): { end: string; due: string } | null => {
+  if (c.vatMonth === null) return null;
+  const t = new Date(TODAY());
+  for (let back = 1; back <= 3; back++) {
+    const m = new Date(t.getFullYear(), t.getMonth() - back, 1);
+    if ((m.getMonth() + 1 - c.vatMonth + 12) % 3 === 0) {
+      return { end: fmtIso(new Date(m.getFullYear(), m.getMonth() + 1, 0).getTime()), due: fmtIso(new Date(m.getFullYear(), m.getMonth() + 2, 7).getTime()) };
+    }
+  }
+  return null;
+};
+/** £ a year: the letter's fees, else the CRM's. */
+export const feeOf = (c: Client) => c.annualFee ?? c.crmFee ?? 0;
+type Vol = Client['volume'][number];
+export const volItems = (v: Vol) => v.invoices + v.bankLines;
+const thisMonth = () => fmtIso(TODAY()).slice(0, 7);
+/** Invoice and bank lines read for a client over the last three calendar months, this one included. */
+export const recentVolume = (c: Client) => { const from = addMonths(`${thisMonth()}-01`, -2).slice(0, 7); return c.volume.filter((v) => v.month >= from).reduce((a, v) => a + volItems(v), 0); };
+/** A client's usual month: the middle one of their own finished months that had work. Null before the first is finished. */
+export const usualMonth = (c: Client): number | null => {
+  const done = c.volume.filter((v) => v.month < thisMonth()).map(volItems).filter((n) => n > 0).sort((a, b) => a - b);
+  if (!done.length) return null;
+  const mid = done.length >> 1;
+  return done.length % 2 ? done[mid]! : Math.round((done[mid - 1]! + done[mid]!) / 2);
+};
 
 export type Tone = 'plain' | 'red' | 'amber' | 'green' | 'grey';
 export interface Metric {
@@ -263,13 +301,14 @@ export const clientName = (c: Client) => c.companyName ?? `CRM ${c.crmId}`;
 
 // ── Addresses and the breadcrumb trail ─────────────────────────────────────
 /** Firm and look-ahead window travel with every link, so each page shows the same view. */
-export interface View { firm: string; w: number; from: string[] }
+export interface View { firm: string; w: number; from: string[]; owner?: string | null }
 export const readView = (p: URLSearchParams | null): View => {
   const raw = p?.get('w');
   const w = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
   return {
     firm: p?.get('firm') || 'all',
     w: Number.isFinite(w) ? Math.min(365, Math.max(7, Math.round(w))) : 30,
+    owner: p?.get('owner') || null,
     from: (p?.get('from') ?? '').split('~').filter(Boolean).map(safeDecode),
   };
 };
@@ -296,6 +335,8 @@ export const href = (path: string, v: View, trail: string[] = []) => {
   const p = new URLSearchParams();
   if (v.firm !== 'all') p.set('firm', v.firm);
   if (v.w !== 30) p.set('w', String(v.w));
+  // An owner's lists stay theirs; the overview and the owners page cover everyone.
+  if (v.owner && path.startsWith('/staff/firms/list/')) p.set('owner', v.owner);
   if (trail.length) p.set('from', trail.map((s) => encodeURIComponent(s).replace(/~/g, '%7E')).join('~'));
   const s = p.toString();
   return s ? `${path}?${s}` : path;
@@ -310,6 +351,8 @@ export const stepPath = (step: string) => {
     case 'client': return `/staff/firms/client/${e}`;
     case 'task': return `/staff/firms/task/${e}`;
     case 'tasks': return '/staff/firms/tasks';
+    case 'owners': return '/staff/firms/owners';
+    case 'owner': return `/staff/firms/owners/${e}`;
     case 'staff': return '/staff/firms/staff';
     case 'person': return `/staff/firms/staff/${e}`;
     default: return '/staff/firms';

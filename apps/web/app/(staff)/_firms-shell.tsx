@@ -8,7 +8,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from "next/navigation";
-import { ArrowLeft, Building2, KeyRound, LogOut, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, Briefcase, Building2, KeyRound, LogOut, ShieldAlert, Users } from 'lucide-react';
 
 
 export function FirmsShell({ name, partner, children }: { name: string | null | undefined; partner: boolean; children: React.ReactNode }) {
@@ -41,7 +41,9 @@ export function FirmsShell({ name, partner, children }: { name: string | null | 
           </Link>
           {partner && (
             <nav className="flex items-center gap-1 overflow-x-auto">
-              {tab('/staff/firms', <><Building2 size={14} /> Overview</>, path.startsWith('/staff/firms'))}
+              {tab('/staff/firms', <><Building2 size={14} /> Overview</>, path.startsWith('/staff/firms') && !/^\/staff\/firms\/(owners|staff)/.test(path))}
+              {tab('/staff/firms/owners', <><Briefcase size={14} /> Portfolio owners</>, path.startsWith('/staff/firms/owners'))}
+              {tab('/staff/firms/staff', <><Users size={14} /> Staff</>, path.startsWith('/staff/firms/staff'))}
             </nav>
           )}
           <div className="ml-auto flex items-center gap-1 shrink-0">

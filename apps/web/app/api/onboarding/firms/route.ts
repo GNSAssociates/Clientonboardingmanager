@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
 import { getDb, getAllFirmsStats } from "@gns/db";
 import { FIRMS } from "@/lib/firms";
+import { getSession } from "@/lib/auth/session";
+import { engagementServices, feeTotals } from "@/lib/fees";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  // Client names, emails and signing links: staff only.
+  if (!getSession()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
     const db = getDb();
-    const stats = await db.transaction((tx) => getAllFirmsStats(tx));
+    const stats = await db.transaction((tx) => getAllFirmsStats(tx, (l) => feeTotals(engagementServices(l.services, l.letterMeta)).monthly));
 
     const firms = Object.values(FIRMS).map((firm) => {
       const s = stats.find((x) => x.slug === firm.slug) ?? {

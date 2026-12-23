@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb, listAllLinks } from "@gns/db";
 import { getSession } from "@/lib/auth/session";
+import { engagementServices } from "@/lib/fees";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,8 @@ export async function GET() {
       prevAccountantFirmName: l.prevAccountantFirmName,
       prevAccountantEmail: l.prevAccountantEmail,
       prevAccountantPhone: (acc.prevPhone as string) ?? null,
-      services: l.services ?? [],
+      // With the letter's extra fee lines, so the fee shown is the fee in the engagement.
+      services: engagementServices(l.services, l.letterMeta),
       /* Closure, so a disengaged client is not offered for disengagement
          again and still appears on the list rather than vanishing. */
       disengagedAt: (acc.disengagedAt as string) ?? null,

@@ -13,6 +13,7 @@ interface OnboardingStats {
     id: string;
     companyName: string;
     clientEmail: string;
+    token: string;
     status: 'sent' | 'accepted' | 'expired';
     expiresAt: string;
     createdAt: string;
@@ -23,7 +24,7 @@ interface OnboardingStats {
 export default function OnboardingDashboard() {
   const [stats, setStats] = useState<OnboardingStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<'all' | 'sent' | 'accepted' | 'expired'>('all');
+  const [filter, setFilter] = useState<'all' | 'sent' | 'accepted' | 'expired'>('sent');
   const [selectedLink, setSelectedLink] = useState<string | null>(null);
   const [resending, setResending] = useState<string | null>(null);
 
@@ -119,7 +120,7 @@ export default function OnboardingDashboard() {
 
       {/* Filter tabs */}
       <div className="flex gap-2 border-b">
-        {(['all', 'sent', 'accepted', 'expired'] as const).map((f) => (
+        {(['sent', 'accepted', 'expired', 'all'] as const).map((f) => (
           <button
             key={f}
             onClick={() => setFilter(f)}
@@ -129,7 +130,7 @@ export default function OnboardingDashboard() {
                 : 'border-transparent text-gray-600 hover:text-gray-900'
             }`}
           >
-            {f === 'all' ? 'All' : f === 'sent' ? 'Pending' : f === 'accepted' ? 'Accepted' : 'Expired'}
+            {f === 'all' ? 'All' : f === 'sent' ? 'Sent' : f === 'accepted' ? 'Signed' : 'Expired'}
           </button>
         ))}
       </div>
@@ -157,7 +158,7 @@ export default function OnboardingDashboard() {
               return (
                 <tr key={link.id} className="border-b hover:bg-gray-50">
                   <td className="px-6 py-4 text-sm font-medium text-gray-900">
-                    {link.companyName}
+                    <Link href={`/staff/clients/${link.token}`} className="hover:text-blue-700 hover:underline">{link.companyName || link.clientEmail}</Link>
                   </td>
                   <td className="px-6 py-4 text-sm text-gray-600">{link.clientEmail}</td>
                   <td className="px-6 py-4">

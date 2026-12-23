@@ -2,14 +2,14 @@
 
 /** Pieces shared by the Firms Overview pages: breadcrumb, page frame, states, chips and cells. */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, Plug, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, Clock, Plug, RefreshCw } from 'lucide-react';
 import { useFirmsData } from './data';
 import {
-  ageDays, clientName, dueTone, findTask, firmInfo, flagsFor, href, left, metricById, plural, stepPath, uk,
-  type Client, type Data, type ServiceKey, type View,
+  DAY, TODAY, ageDays, clientName, dueTone, findTask, firmInfo, flagsFor, fmt, href, left, metricById, ownerLabel, plural, stepPath, uk,
+  toneText, type Client, type Data, type ServiceKey, type Tone, type View,
 } from './model';
 
 /** What a trail step is called in the breadcrumb. */
@@ -21,6 +21,8 @@ function stepLabel(step: string, data: Data | null, w: number) {
     case 'client': { const c = data?.clients.find((x) => x.key === id); return c ? clientName(c) : 'Client'; }
     case 'task': return (data && findTask(data.clients, id)?.title) || 'Task';
     case 'tasks': return 'Open tasks';
+    case 'owners': return 'Portfolio owners';
+    case 'owner': return ownerLabel(id);
     case 'staff': return 'Staff';
     case 'person': return id || 'Staff member';
     default: return step;
@@ -129,6 +131,54 @@ export function Page({ title, children }: { title: string; children: React.React
       )}
       {children}
     </div>
+  );
+}
+
+/**
+ * The look-ahead window. The slider moves at once; the address (and so every link)
+ * follows a moment later. `pushed` remembers what we wrote, so our own update never
+ * snaps the slider back mid-drag.
+ */
+export function useWindow(view: View, path: string) {
+  const router = useRouter();
+  const [win, setWin] = useState(view.w);
+  const pushed = useRef(view.w);
+  useEffect(() => { if (view.w !== pushed.current) { pushed.current = view.w; setWin(view.w); } }, [view.w]);
+  useEffect(() => {
+    if (win === pushed.current) return;
+    const t = setTimeout(() => { pushed.current = win; router.replace(href(path, { ...view, w: win }, view.from), { scroll: false }); }, 300);
+    return () => clearTimeout(t);
+  }, [win, view, router, path]);
+  return [win, setWin] as const;
+}
+
+export function WindowSlider({ win, setWin }: { win: number; setWin: (n: number) => void }) {
+  const winEnd = fmt(TODAY() + win * DAY);
+  return (
+    <div className="bg-white border border-gray-200 rounded-2xl shadow-sm px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2 print:hidden">
+      <label htmlFor="fo-win" className="text-sm font-semibold text-gray-800 flex items-center gap-1.5"><Clock size={15} aria-hidden /> Looking ahead</label>
+      <input id="fo-win" type="range" min={7} max={365} step={1} value={win} onChange={(e) => setWin(Number(e.target.value))}
+             aria-valuetext={`${win} days, to ${winEnd}`} className="flex-1 min-w-[180px] accent-[#cc2229]" />
+      <span className="text-sm tabular-nums font-bold text-gray-900 min-w-[11rem]">{win} days <span className="font-normal text-gray-600">(to {winEnd})</span></span>
+      <div className="flex flex-wrap gap-1">
+        {[7, 30, 60, 90, 180, 365].map((n) => (
+          <button key={n} onClick={() => setWin(n)} aria-pressed={win === n}
+                  className={`text-sm min-h-[44px] min-w-[44px] px-2 rounded-lg border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a] ${win === n ? 'bg-[#1e3a8a] text-white border-[#1e3a8a]' : 'border-gray-200 text-gray-700 hover:border-gray-400'}`}>{n === 365 ? '1y' : `${n}d`}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A headline number that opens its own page. */
+export function Tile({ to, label, value, sub, tone = 'plain', Icon }: { to: string; label: string; value: number | string; sub: string; tone?: Tone; Icon?: typeof Clock }) {
+  const zero = value === 0 || value === '—';
+  return (
+    <Link href={to} className="group text-left bg-white border border-gray-200 rounded-2xl shadow-sm px-4 py-3 hover:border-[#1e3a8a] hover:shadow-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">
+      <p className="text-xs font-medium text-gray-700 flex items-center gap-1">{Icon && <Icon size={12} aria-hidden />}{label}</p>
+      <p className={`text-2xl sm:text-3xl font-bold tabular-nums ${zero ? 'text-gray-500' : toneText[tone]}`}>{typeof value === 'number' ? value.toLocaleString('en-GB') : value}</p>
+      <p className="text-xs text-gray-600 flex items-center justify-between gap-2">{sub}<ChevronRight size={13} className="text-gray-400 group-hover:text-[#1e3a8a] shrink-0" aria-hidden /></p>
+    </Link>
   );
 }
 

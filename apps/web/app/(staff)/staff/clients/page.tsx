@@ -82,7 +82,12 @@ export default function ClientsPage() {
   const [rows, setRows] = useState<LinkRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [firmFilter, setFirmFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
+  // Opens on Sent: the ones waiting for a signature. A link can ask for another tab (?status=accepted).
+  const [statusFilter, setStatusFilter] = useState('sent');
+  useEffect(() => {
+    const s = new URLSearchParams(window.location.search).get('status');
+    if (s && ['all', 'draft', 'sent', 'accepted', 'expired'].includes(s)) setStatusFilter(s);
+  }, []);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState('');
@@ -231,7 +236,8 @@ export default function ClientsPage() {
 
   const matches = (r: LinkRow) => {
     if (firmFilter !== 'all' && r.firmSlug !== firmFilter) return false;
-    if (statusFilter !== 'all' && r.status !== statusFilter) return false;
+    // A search looks through every status, so nobody is hidden by the open tab.
+    if (!q && statusFilter !== 'all' && r.status !== statusFilter) return false;
     if (q) {
       const hay = `${r.companyName} ${r.clientName} ${r.companyNumber} ${r.directorName} ${r.clientEmail}`.toLowerCase();
       if (!hay.includes(q.toLowerCase())) return false;
@@ -260,11 +266,11 @@ export default function ClientsPage() {
   };
 
   const STATUS_TABS: Array<{ key: string; label: string }> = [
-    { key: 'all', label: 'All' },
-    { key: 'draft', label: 'Draft' },
     { key: 'sent', label: 'Sent' },
     { key: 'accepted', label: 'Signed' },
     { key: 'expired', label: 'Expired' },
+    { key: 'draft', label: 'Draft' },
+    { key: 'all', label: 'All' },
   ];
 
   /* Was: sum every recurring service's price, whatever its frequency, and
@@ -391,8 +397,8 @@ export default function ClientsPage() {
           <div className="w-14 h-14 bg-purple-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
             <Users size={24} className="text-purple-500" />
           </div>
-          <p className="text-gray-900 font-semibold">No clients yet</p>
-          <p className="text-sm text-gray-500 mt-1">Click &ldquo;Add Client&rdquo; to start an onboarding.</p>
+          <p className="text-gray-900 font-semibold">{groups.length ? 'No clients here' : 'No clients yet'}</p>
+          <p className="text-sm text-gray-500 mt-1">{groups.length ? 'Choose another tab, or All, to see the rest.' : <>Click &ldquo;Add Client&rdquo; to start an onboarding.</>}</p>
         </div>
       ) : (
         <div className="space-y-2">

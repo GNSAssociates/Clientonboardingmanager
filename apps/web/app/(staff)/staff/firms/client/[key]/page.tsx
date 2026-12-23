@@ -3,12 +3,14 @@
 /** One client, on a page of its own: what needs attention (and what to do), deadlines, engagement, fees and tasks. */
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AlertTriangle, Check, ClipboardList, Copy, ExternalLink } from 'lucide-react';
 import { useView } from '../../_lib/data';
 import { ComingWithCrm, Crumbs, EsignText, Gate, Page, Row } from '../../_lib/ui';
 import { TaskTable } from '../../_lib/task-table';
 import {
+  feeOf, lastVat, ownerKey, ownerLabel, go, usualMonth, volItems,
   accDays, allTasks, clientName, closed, csDays, ct600Due, ctPayDue, days, dueTone, firmInfo, firstAccounts, flagsFor, gbp, has, isOpen,
   late, left, nextJan31, penalty, penaltyNext, safeDecode, uk, type Client, type Data, type View,
 } from '../../_lib/model';
@@ -38,6 +40,7 @@ function ClientSummary({ data, view, id }: { data: Data; view: View; id: string 
   const pen = penalty(c), next = penaltyNext(c);
   const insolvent = closed(c) && /administration|receiver|liquidat|insolv/i.test(c.chStatus ?? '');
   const tasks = allTasks([c]).sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || (a.dueDate ?? '9').localeCompare(b.dueDate ?? '9'));
+  const vat = lastVat(c), usual = usualMonth(c);
   const ctPay = ctPayDue(c), ct600 = ct600Due(c);
   const deadlines: Array<[string, string | null, number | null, string | null]> = [
     ['Accounts', c.accountsDue, accDays(c), pen ? `At least ${gbp(pen)} late-filing penalty${next ? `; ${gbp(next.amount)} from ${uk(next.from)}` : ''}` : firstAccounts(c) ? 'First accounts' : null],
@@ -45,7 +48,7 @@ function ClientSummary({ data, view, id }: { data: Data; view: View; id: string 
     ...(ctPay ? [['Corporation Tax payment (est.)', ctPay, days(ctPay), 'Interest runs from the day after'] as [string, string, number | null, string]] : []),
     ...(ct600 ? [['CT600 return (est.)', ct600, days(ct600), late(days(ct600)) ? '£100 penalty, another £100 at 3 months' : null] as [string, string, number | null, string | null]] : []),
     ...(has(c, 'sa') ? [['Self-Assessment', nextJan31(), days(nextJan31()), '£100 penalty from 1 Feb'] as [string, string, number | null, string]] : []),
-    ['VAT', c.vatDue, days(c.vatDue), null],
+    ['VAT', c.vatDue ?? vat?.due ?? null, days(c.vatDue ?? vat?.due ?? null), vat ? `Quarter to ${uk(vat.end)}` : null],
   ];
   const card = 'bg-white border border-gray-200 rounded-2xl shadow-sm p-4';
   const h2 = 'text-xs font-bold text-gray-600 uppercase tracking-wider mb-2';
@@ -60,8 +63,9 @@ function ClientSummary({ data, view, id }: { data: Data; view: View; id: string 
           <p className="text-sm text-gray-600">
             {c.companyNumber ?? 'no company number'}
             {c.chStatus && ` · ${c.chStatus}`}{c.incorporated && ` · incorporated ${uk(c.incorporated)}`}{c.directorName && ` · Director: ${c.directorName}`}
-            {c.annualFee ? ` · ${gbp(c.annualFee)} a year` : ''}
+            {feeOf(c) ? ` · ${gbp(feeOf(c))} a year` : ''}
           </p>
+          <p className="text-sm text-gray-600">Portfolio owner: <Link href={go(`owner:${ownerKey(c)}`, view, here)} className="text-[#1e3a8a] hover:underline">{ownerLabel(ownerKey(c))}</Link></p>
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
           {c.companyNumber && (
@@ -98,7 +102,7 @@ function ClientSummary({ data, view, id }: { data: Data; view: View; id: string 
           {deadlines.map(([l, d, n, note]) => (
             <div key={l} className={card}>
               <p className="text-xs text-gray-600">{l}</p>
-              <p className={`text-lg font-semibold ${dueTone(n, w)}`}>{l === 'VAT' && !d ? <span className="text-sm text-gray-600 font-normal">with CRM tasks</span> : uk(d)}</p>
+              <p className={`text-lg font-semibold ${dueTone(n, w)}`}>{l === 'VAT' && !d ? <span className="text-sm text-gray-600 font-normal">{has(c, 'vat') ? 'quarter not known yet' : 'no VAT recorded'}</span> : uk(d)}</p>
               {n !== null && <p className="text-xs text-gray-600">{left(n)}</p>}
               {d && n === null && l !== 'VAT' && <p className="text-xs text-gray-600">{insolvent ? 'Insolvency practitioner now responsible' : 'Company closed: nothing to file'}</p>}
               {note && <p className={`text-xs font-semibold mt-0.5 ${n !== null && n < 0 ? 'text-red-700' : 'text-gray-700'}`}>{note}</p>}
@@ -132,6 +136,22 @@ function ClientSummary({ data, view, id }: { data: Data; view: View; id: string 
             : <p className="text-sm text-gray-600">Not recorded: no e-signed letter on the platform.</p>}
         </section>
       </div>
+
+      <section className={card}>
+        <h2 className={h2}>Past work for this client</h2>
+        {c.volume.length ? (
+          <>
+            <table className="w-full text-sm">
+              <thead className="text-xs text-gray-600"><tr><th scope="col" className="text-left font-medium py-1">Month</th><th scope="col" className="text-right font-medium">Files</th><th scope="col" className="text-right font-medium">Invoice lines</th><th scope="col" className="text-right font-medium">Bank lines</th></tr></thead>
+              <tbody>{[...c.volume].reverse().slice(0, 12).map((v) => (
+                <tr key={v.month} className="border-t border-gray-100 tabular-nums"><td className="py-1.5">{new Date(`${v.month}-01T12:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</td>
+                  <td className="text-right">{v.files.toLocaleString('en-GB')}</td><td className="text-right">{v.invoices.toLocaleString('en-GB')}</td><td className="text-right">{v.bankLines.toLocaleString('en-GB')}</td></tr>
+              ))}</tbody>
+            </table>
+            <p className="text-xs text-gray-600 mt-2">{usual === null ? 'First month still running, so there is no usual month yet.' : `Usual month: ${usual.toLocaleString('en-GB')} invoice and bank lines, from this client's own finished months.${volItems(c.volume[c.volume.length - 1]!) > usual * 1.5 ? ' The latest month is well above that.' : ''}`} Counted by the month the paperwork was read in the invoice app.</p>
+          </>
+        ) : <p className="text-sm text-gray-600">No paperwork read for this client in the invoice app.</p>}
+      </section>
 
       <section>
         <h2 className="text-lg font-bold text-gray-900 mb-2 flex items-center gap-1.5"><ClipboardList size={17} aria-hidden /> Tasks for this client {tasks.length > 0 && <span className="text-gray-600 font-normal">({tasks.length})</span>}</h2>

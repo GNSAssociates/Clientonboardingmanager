@@ -87,7 +87,7 @@ export default function AccountantsPage() {
                   return (
                     <tr key={r.id} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/60'}>
                       <td className="px-4 py-3">
-                        <p className="font-semibold text-gray-900">{r.companyName ?? '—'}</p>
+                        <Link href={`/staff/clients/${r.token}`} className="font-semibold text-gray-900 hover:text-blue-700 hover:underline">{r.companyName ?? r.directorName ?? r.clientEmail}</Link>
                         {r.companyNumber && <p className="text-xs text-gray-400 font-mono">{r.companyNumber}</p>}
                       </td>
                       <td className="px-4 py-3">
