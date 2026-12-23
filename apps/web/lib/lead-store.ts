@@ -214,6 +214,13 @@ export async function listLeads(view: LeadView = "open", search = "", limit = 30
   return rows.map(toLead);
 }
 
+/** Whether any enquiry has ever arrived from the website: the proof that it is connected. */
+export async function hasWebsiteLead(): Promise<boolean> {
+  await ensureLeadsTable();
+  const rows = (await getDb().execute(sql`SELECT 1 FROM leads WHERE source = 'website' LIMIT 1`)) as unknown as unknown[];
+  return rows.length > 0;
+}
+
 export async function getLead(id: string): Promise<Lead | null> {
   await ensureLeadsTable();
   const db = getDb();

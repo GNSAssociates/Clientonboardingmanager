@@ -61,6 +61,7 @@ export default function LeadsPage() {
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [counts, setCounts] = useState<Counts | null>(null);
   const [connected, setConnected] = useState(true);
+  const [ready, setReady] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +73,7 @@ export default function LeadsPage() {
       const j = await res.json();
       setLeads(j.leads);
       setCounts(j.counts);
-      setConnected(Boolean(j.websiteConnected));
+      setConnected(Boolean(j.websiteConnected)); setReady(Boolean(j.websiteReady));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -128,7 +129,7 @@ export default function LeadsPage() {
         </button>
       </header>
 
-      {!connected && <ConnectBanner />}
+      {!connected && <ConnectBanner ready={ready} />}
 
       <div className="flex flex-wrap items-center gap-1.5">
         {tabs.map((t) => (
@@ -864,15 +865,16 @@ function AddLead({ onClose, onAdded }: { onClose: () => void; onAdded: (id: stri
   );
 }
 
-/** Shown until the server has a webhook secret: the website cannot send leads yet. */
-function ConnectBanner() {
+/** Shown until the first enquiry arrives from the website. */
+function ConnectBanner({ ready }: { ready: boolean }) {
   return (
     <div className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 flex items-start gap-2">
       <PlugZap size={16} className="mt-0.5 shrink-0" />
       <div>
-        <b>The website is not connected yet.</b> Leads can be added by hand now. To have WPForms enquiries arrive here
-        automatically, set <code className="text-xs bg-amber-100 px-1 rounded">LEADS_WEBHOOK_SECRET</code> on the server and
-        install the GNS Leads Bridge plugin on WordPress (setup steps: <code className="text-xs bg-amber-100 px-1 rounded">docs/wordpress/README.md</code>).
+        {ready
+          ? <><b>Ready for the website; no enquiry has arrived from it yet.</b> In WordPress, install the GNS Leads Bridge plugin, then under
+              Settings → GNS Leads paste the secret, press <b>Save and test</b>, and send past enquiries. This note goes when the first one arrives.</>
+          : <><b>The website is not connected yet.</b> The server has no leads secret set, so WordPress cannot send enquiries. Leads can be added by hand.</>}
       </div>
     </div>
   );

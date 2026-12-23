@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { parseLead, LEAD_STATUSES, LEAD_SOURCE_LABELS, type LeadSource } from "@/lib/lead-parse";
 import { logLeadEvent } from "@/lib/lead-history";
-import { insertLead, listLeads, leadCounts, type LeadView } from "@/lib/lead-store";
+import { hasWebsiteLead, insertLead, listLeads, leadCounts, type LeadView } from "@/lib/lead-store";
 import { leadsSession, leadsSecretConfigured } from "@/lib/leads-auth";
 import { FIRMS } from "@/lib/firms";
 
@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const [leads, counts] = await Promise.all([listLeads(view, q), leadCounts()]);
-    return NextResponse.json({ leads, counts, websiteConnected: leadsSecretConfigured() });
+    return NextResponse.json({ leads, counts, websiteReady: leadsSecretConfigured(), websiteConnected: leadsSecretConfigured() && (await hasWebsiteLead()) });
   } catch (e) {
     console.error("list leads failed:", e);
     return NextResponse.json({ error: "could_not_load" }, { status: 500 });
