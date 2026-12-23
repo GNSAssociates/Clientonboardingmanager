@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import {
   getDb,
   getOnboardingLinkByToken,
@@ -13,6 +14,9 @@ export async function POST(
   _req: NextRequest,
   { params }: { params: { token: string } }
 ) {
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
+
   try {
     const db = getDb();
     const link = await db.transaction((tx) => getOnboardingLinkByToken(tx, params.token));

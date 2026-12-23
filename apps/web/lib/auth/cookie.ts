@@ -20,8 +20,10 @@ function sign(body: string): string {
   return createHmac("sha256", secret()).update(body).digest("base64url");
 }
 
-export function signSession(session: AuthSession): string {
-  const body = b64url(JSON.stringify(session));
+export function signSession(session: AuthSession, maxAgeSeconds: number): string {
+  // The end time is inside the signature, so a copied cookie stops working too:
+  // the browser's own expiry only binds that browser.
+  const body = b64url(JSON.stringify({ ...session, exp: Date.now() + maxAgeSeconds * 1000 }));
   return `${body}.${sign(body)}`;
 }
 
@@ -33,7 +35,10 @@ export function verifySession(value: string): AuthSession | null {
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   try {
-    return JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as AuthSession;
+    const { exp, ...session } = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as AuthSession & { exp?: number };
+    // Cookies issued before 23 Dec 2026 carry no end time; browsers drop those within 20 days.
+    if (typeof exp === "number" && exp < Date.now()) return null;
+    return session;
   } catch {
     return null;
   }

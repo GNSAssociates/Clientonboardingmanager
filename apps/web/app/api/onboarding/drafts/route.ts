@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { randomBytes } from "crypto";
-import { getDb, upsertDraftLink } from "@gns/db";
+import { getDb, upsertDraftLink, getOnboardingLinkByToken } from "@gns/db";
+import { mergeWizardDraft } from "@/lib/wizard-draft-merge";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +10,9 @@ export const dynamic = "force-dynamic";
 // row keyed by token so staff can close the tab mid-flow (e.g. in the fee
 // section) and resume later — with progress visible in the dashboard.
 export async function POST(req: NextRequest) {
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
+
   try {
     const body = await req.json();
     const {
@@ -49,6 +54,10 @@ export async function POST(req: NextRequest) {
       workDescription,
       adviceMode,       // bool — one-off advice letter (lib/letter-advice.ts)
       adviceSummary,    // the instruction: "accept your instruction to …"
+      include648,
+      taxes648,
+      includeDdClause,
+      ddClauseNote,
     } = body as {
       token?: string;
       firmSlug?: string;
@@ -85,6 +94,10 @@ export async function POST(req: NextRequest) {
       workDescription?: string;
       adviceMode?: boolean;
       adviceSummary?: string;
+      include648?: boolean;
+      taxes648?: Record<string, boolean>;
+      includeDdClause?: boolean;
+      ddClauseNote?: string;
     };
 
     if (!firmSlug) {
@@ -96,13 +109,22 @@ export async function POST(req: NextRequest) {
     const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
 
     const db = getDb();
-    const row = await db.transaction((tx) =>
-      upsertDraftLink(tx, {
+    const saved = await db.transaction(async (tx) => {
+      const existing = await getOnboardingLinkByToken(tx, token);
+      /* A letter that has gone out is no longer a draft. Pressing Back after
+         sending, or a save still in flight, must not write over it. */
+      if (existing && existing.status !== "draft") return null;
+
+      const meta = (existing?.letterMeta ?? {}) as Record<string, unknown>;
+      const sameCompany = !companyNumber || !existing?.companyNumber || companyNumber === existing.companyNumber;
+      return upsertDraftLink(tx, {
         token,
         firmSlug,
         companyNumber: companyNumber || null,
-        companyName: companyName || null,
-        directorName: directorName || null,
+        // The services step does not know every detail the company step does, so
+        // what it leaves out is kept, unless the company itself has changed.
+        companyName: companyName || (sameCompany ? existing?.companyName : null) || null,
+        directorName: directorName || (sameCompany ? existing?.directorName : null) || null,
         directorEmail: directorEmail || null,
         // clientEmail is NOT NULL; use the director email while known, else empty
         clientEmail: directorEmail || "",
@@ -110,44 +132,25 @@ export async function POST(req: NextRequest) {
         sentAt: now,
         expiresAt,
         letterMeta: {
-          wizardDraft: {
-            step: step ?? "services",
-            prices: prices ?? {},
-            selectedOneoff: selectedOneoff ?? [],
-            customFees: customFees ?? [],
-            scopeRows: scopeRows ?? null,
-            partnerName: partnerName ?? null,
-            sendMode: sendMode ?? null,
-            regBody: regBody ?? null,
-            frequencies: frequencies ?? {},
-            chFees: chFees ?? {},
-            paymentMethod: paymentMethod ?? "dd",
-            includeInLetter: includeInLetter ?? {},
-            includeAnnexA: includeAnnexA ?? true,
-            includeClearance: includeClearance ?? true,
-            clearanceMode: clearanceMode ?? "client",
-            prevFirmName: prevFirmName ?? null,
-            prevFirmEmail: prevFirmEmail ?? null,
-            softwareItems: softwareItems ?? [],
-            clientType: clientType ?? "limited",
-            clientName: clientName ?? null,
-            businessAddress: businessAddress ?? null,
-            oneoffScopes: oneoffScopes ?? {},
-            utr: utr ?? null,
-            /* Free text typed in the wizard. specialTerms was read back by
-               drafts/[token] but never saved here, so reopening a draft lost it. */
-            specialTerms: typeof specialTerms === "string" ? specialTerms : undefined,
-            workDescription: typeof workDescription === "string" ? workDescription : undefined,
-            adviceMode: adviceMode === true,
-            adviceSummary: typeof adviceSummary === "string" ? adviceSummary : undefined,
+          ...meta,
+          wizardDraft: mergeWizardDraft(meta.wizardDraft as Record<string, unknown> | undefined, {
+            step, prices, selectedOneoff, customFees, scopeRows, partnerName, sendMode, regBody,
+            frequencies, chFees, paymentMethod, includeInLetter, includeAnnexA, includeClearance,
+            clearanceMode, prevFirmName, prevFirmEmail, softwareItems, clientType, clientName,
+            businessAddress, oneoffScopes, utr, specialTerms, workDescription, adviceMode,
+            adviceSummary, include648, taxes648, includeDdClause, ddClauseNote,
             savedAt: now.toISOString(),
-          },
-          ch: ch ?? null,
+          }),
+          ch: ch ?? (sameCompany ? meta.ch : null) ?? null,
         },
-      })
-    );
+      });
+    });
 
-    return NextResponse.json({ success: true, token: row.token, savedAt: now.toISOString() });
+    if (!saved) {
+      return NextResponse.json({ error: "This engagement has already been sent, so it is no longer a draft." }, { status: 409 });
+    }
+
+    return NextResponse.json({ success: true, token: saved.token, savedAt: now.toISOString() });
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     console.error("Error saving onboarding draft:", msg);

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { getDb, getOnboardingLinkByToken } from "@gns/db";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +9,9 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: { token: string } }
 ) {
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
+
   try {
     const db = getDb();
     const link = await db.transaction((tx) => getOnboardingLinkByToken(tx, params.token));
@@ -55,6 +59,11 @@ export async function GET(
       workDescription: draft.workDescription ?? null,
       adviceMode: (draft.adviceMode) === true,
       adviceSummary: draft.adviceSummary ?? null,
+      // Left out when never chosen, so the wizard keeps its own defaults.
+      include648: draft.include648,
+      taxes648: draft.taxes648,
+      includeDdClause: draft.includeDdClause,
+      ddClauseNote: draft.ddClauseNote,
       clientName: draft.clientName ?? null,
       businessAddress: draft.businessAddress ?? null,
       oneoffScopes: draft.oneoffScopes ?? {},

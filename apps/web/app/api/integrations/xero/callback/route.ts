@@ -5,7 +5,7 @@ import { connectIntegration } from "@gns/core";
 
 export async function GET(req: NextRequest) {
   const session = getSession();
-  if (!session) return NextResponse.redirect(new URL("/dev-login", req.url));
+  if (!session) return NextResponse.redirect(new URL("/login", req.url));
 
   const { searchParams } = req.nextUrl;
   const code = searchParams.get("code");

@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { getDb, getOnboardingLinkByToken, incrementFollowUp, findSupersedingSignedLink } from "@gns/db";
 import { getFirm } from "@/lib/firms";
 import { sendMail } from "@/lib/mailer";
 import { buildClientFollowUpEmail, buildPrevAccountantFollowUpEmail } from "@/lib/email-constants";
 
 export async function POST(req: NextRequest) {
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
+
   try {
     const { token, type } = await req.json() as { token: string; type: "client" | "clearance" };
 

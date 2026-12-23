@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { tidyName } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
+
   const q = req.nextUrl.searchParams.get('q')?.trim();
   if (!q || q.length < 2) {
     return NextResponse.json({ items: [] });

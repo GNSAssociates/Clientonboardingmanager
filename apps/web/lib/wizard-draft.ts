@@ -63,6 +63,9 @@ export interface LoadedWizardDraft extends WizardDraftState {
   clearanceSentAt?: string | null;
 }
 
+/** Fired when a save is refused because the login has run out. */
+export const SIGNED_OUT_EVENT = "gns-signed-out";
+
 /** Upsert the wizard draft. Returns the server-assigned token (or null on failure). */
 export async function saveWizardDraft(state: WizardDraftState): Promise<string | null> {
   try {
@@ -71,6 +74,7 @@ export async function saveWizardDraft(state: WizardDraftState): Promise<string |
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(state),
     });
+    if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
     if (!res.ok) return null;
     const data = (await res.json()) as { token?: string };
     return data.token ?? null;

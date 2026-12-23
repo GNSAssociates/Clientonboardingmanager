@@ -431,51 +431,6 @@ export async function DELETE(
   }
 }
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  const token = params.id;
-  const body = await req.json();
-
-  try {
-    const db = getDb();
-    const link = await db.transaction((tx) =>
-      getOnboardingLinkByToken(tx, token)
-    );
-
-    if (!link) {
-      return NextResponse.json({ error: "Link not found" }, { status: 404 });
-    }
-
-    const now = new Date();
-    if (link.expiresAt < now) {
-      return NextResponse.json(
-        { error: "Link has expired" },
-        { status: 410 }
-      );
-    }
-
-    // Update link status to accepted
-    await db.transaction((tx) =>
-      updateOnboardingLink(tx, link.id, {
-        status: "accepted",
-        acceptedAt: new Date(),
-      })
-    );
-
-    // TODO: Create client + case + send emails
-    // This would integrate with services from @gns/core
-
-    return NextResponse.json({
-      success: true,
-      message: "Engagement accepted. Previous accountant will be contacted.",
-    });
-  } catch (error) {
-    console.error("Error accepting engagement:", error);
-    return NextResponse.json(
-      { error: "Failed to accept engagement" },
-      { status: 500 }
-    );
-  }
-}
+// There is deliberately no POST here. Signing goes through ./accept, which needs
+// the emailed code and a signature; an old handler marked a letter accepted from
+// the link alone.

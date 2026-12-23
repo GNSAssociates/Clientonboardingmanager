@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
       rememberMe: !!remember,
     });
 
-    cookies().set(SESSION_COOKIE, signSession(session), {
+    cookies().set(SESSION_COOKIE, signSession(session, maxAge), {
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",

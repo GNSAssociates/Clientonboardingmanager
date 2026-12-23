@@ -23,7 +23,7 @@ export async function loginAs(formData: FormData): Promise<void> {
   const entityIds = roles.includes("Client") ? [] : await seededEntityIds();
   const session = buildDevSession(roles, entityIds);
 
-  cookies().set(SESSION_COOKIE, signSession(session), {
+  cookies().set(SESSION_COOKIE, signSession(session, 60 * 60 * 8), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",

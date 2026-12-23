@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { getFirm } from "@/lib/firms";
 import { buildLetterHtml, type LetterService, type CustomFee, type ScopeRow, type ChDetails } from "@/lib/letter-html";
 import { loadEngagementLetterOverrides } from "@/lib/template-overrides.server";
@@ -7,10 +8,11 @@ export const dynamic = "force-dynamic";
 
 // Render the engagement letter for preview BEFORE a link is created, so the
 // letter can be checked and adjusted prior to sending to the client. This is a
-// pure template renderer over the data supplied in the request — it reads
-// nothing from the database, so it needs no session (the wizard is used by
-// staff who may not have a staff-portal cookie yet).
+// pure template renderer over the data supplied in the request. Staff only.
 export async function POST(req: NextRequest) {
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
+
   const body = await req.json() as {
     firmSlug?: string;
     companyName?: string;

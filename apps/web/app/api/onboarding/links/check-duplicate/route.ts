@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { getDb } from '@gns/db';
 import { sql } from 'drizzle-orm';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
+
   const companyNumber = req.nextUrl.searchParams.get('companyNumber')?.trim();
   const companyName = req.nextUrl.searchParams.get('companyName')?.trim();
   if (!companyNumber && !companyName) {
@@ -13,24 +17,14 @@ export async function GET(req: NextRequest) {
 
   try {
     const db = getDb();
-    const conditions: string[] = [];
-    const params: string[] = [];
-    if (companyNumber) {
-      conditions.push(`company_number = $${params.length + 1}`);
-      params.push(companyNumber);
-    }
-    if (companyName) {
-      conditions.push(`LOWER(company_name) = LOWER($${params.length + 1})`);
-      params.push(companyName);
-    }
-
-    const rows = await db.execute(
-      sql.raw(`SELECT token, company_name, company_number, status, firm_slug, accepted_at, sent_at
+    const byNumber = companyNumber ? sql`company_number = ${companyNumber}` : sql`false`;
+    const byName = companyName ? sql`LOWER(company_name) = LOWER(${companyName})` : sql`false`;
+    const rows = await db.execute(sql`
+      SELECT token, company_name, company_number, status, firm_slug, accepted_at, sent_at
         FROM onboarding_links
-        WHERE (${conditions.join(' OR ')}) AND status != 'draft'
-        ORDER BY sent_at DESC
-        LIMIT 10`),
-    ) as unknown as Array<Record<string, unknown>>;
+       WHERE (${byNumber} OR ${byName}) AND status != 'draft'
+       ORDER BY sent_at DESC
+       LIMIT 10`) as unknown as Array<Record<string, unknown>>;
 
     const duplicates = (rows ?? []).map((r) => ({
       token: r.token,

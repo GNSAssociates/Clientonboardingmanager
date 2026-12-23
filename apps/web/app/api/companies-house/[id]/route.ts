@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,9 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
+
   const raw = params.id.replace(/\s/g, "").toUpperCase();
   // LLP numbers start with letter prefixes (OC, SO, NC) — don't zero-pad those
   const companyNumber = /^[A-Z]/.test(raw) ? raw : raw.padStart(8, "0");

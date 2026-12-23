@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { getDb, createOnboardingLink, getOnboardingLinkByToken, updateOnboardingLink } from "@gns/db";
 import { tidyName } from "@/lib/format";
 import { randomBytes } from "crypto";
@@ -15,6 +16,9 @@ export const runtime = "nodejs";
 export const maxDuration = 30; // PDF archive render on send
 
 export async function POST(req: NextRequest) {
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
+
   try {
     const body = await req.json();
     const {
@@ -105,6 +109,12 @@ export async function POST(req: NextRequest) {
       ? await db.transaction((tx) => getOnboardingLinkByToken(tx, draftToken))
       : null;
     const promoteDraft = !!existingDraft && existingDraft.status === "draft";
+    if (existingDraft && !promoteDraft) {
+      return NextResponse.json(
+        { error: "This engagement letter has already been sent. Open the client from the Clients page to resend or change it." },
+        { status: 409 },
+      );
+    }
     const token = promoteDraft ? existingDraft!.token : randomBytes(32).toString("hex");
 
     const firm = getFirm(firmSlug);

@@ -563,6 +563,8 @@ function ServicesPageInner() {
         d = (await res.json()) as Awaited<ReturnType<typeof loadWizardDraft>>;
       } else {
         d = await loadWizardDraft(t!);
+        // Already sent (Back button, old link): show the client, not the form.
+        if (d && d.status !== 'draft') { router.replace(`/staff/clients/${d.token}`); return; }
       }
       if (d) {
         if (d.firmSlug) setFirmSlug(d.firmSlug);
@@ -645,15 +647,17 @@ function ServicesPageInner() {
         includeInLetter,
         includeAnnexA,
         include648,
-        taxes648,
+        taxes648: taxes648Touched ? taxes648 : undefined,
         specialTerms,
         workDescription,
         adviceMode,
         adviceSummary,
         includeClearance,
         clearanceMode,
-        prevFirmName: prefillPrevFirm || undefined,
-        prevFirmEmail: prefillPrevEmail || undefined,
+        prevFirmName: prefillPrevFirm,
+        prevFirmEmail: prefillPrevEmail,
+        includeDdClause,
+        ddClauseNote,
         softwareItems,
         clientType,
         clientName,
@@ -674,7 +678,7 @@ function ServicesPageInner() {
     }, 1200);
     return () => { if (saveTimer.current) clearTimeout(saveTimer.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, selectedOneoff, prices, customFees, scopeRows, companyNumber, directorEmail, firmSlug, draftToken, frequencies, paymentMethod, includeInLetter, includeAnnexA, includeClearance, includeDdClause, ddClauseNote, softwareItems, clientType, clientName, businessAddress, oneoffScopes, utr]);
+  }, [selected, selectedOneoff, prices, customFees, scopeRows, companyNumber, directorEmail, firmSlug, draftToken, frequencies, paymentMethod, includeInLetter, includeAnnexA, includeClearance, includeDdClause, ddClauseNote, softwareItems, clientType, clientName, businessAddress, oneoffScopes, utr, include648, taxes648, specialTerms, workDescription, adviceMode, adviceSummary, clearanceMode, prefillPrevFirm, prefillPrevEmail]);
 
   /* Clearance has to attach to a saved record. The wizard autosaves a draft,
      but on a debounce — so a user who fills the company in and immediately asks
@@ -861,7 +865,18 @@ function ServicesPageInner() {
       paymentMethod,
       includeInLetter,
       includeAnnexA,
+      include648,
+      taxes648: taxes648Touched ? taxes648 : undefined,
+      specialTerms,
+      workDescription,
+      adviceMode,
+      adviceSummary,
       includeClearance,
+      clearanceMode,
+      prevFirmName: prefillPrevFirm,
+      prevFirmEmail: prefillPrevEmail,
+      includeDdClause,
+      ddClauseNote,
       softwareItems,
       clientType,
       clientName,

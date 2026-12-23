@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
       } catch { /* invalid pass */ }
     }
     if (!session) return NextResponse.redirect(new URL("/login", FIRMS_ORIGIN));
-    cookies().set(SESSION_COOKIE, signSession(session), {
+    cookies().set(SESSION_COOKIE, signSession(session, 24 * 60 * 60), {
       httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 24 * 60 * 60,
     });
     return NextResponse.redirect(new URL("/staff/firms", FIRMS_ORIGIN));

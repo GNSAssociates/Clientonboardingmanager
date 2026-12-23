@@ -46,9 +46,12 @@ export async function upsertDraftLink(
         expiresAt: data.expiresAt,
         updatedAt: new Date(),
       },
+      // Never write a draft over a letter that has been sent or signed.
+      setWhere: eq(onboardingLinks.status, "draft"),
     })
     .returning();
-  return row!;
+  if (!row) throw new Error("This engagement has already been sent, so it is no longer a draft.");
+  return row;
 }
 
 export async function listDraftsByFirmSlug(tx: Tx, firmSlug: string) {
