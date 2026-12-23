@@ -76,7 +76,7 @@ function Work({ title, rows, cols, to, empty }: { title: string; rows: Client[];
             <tbody className="divide-y divide-gray-100">
               {rows.map((c) => (
                 <tr key={c.key} {...nav(to(c))}>
-                  <td className="px-4 py-2"><Link href={to(c)} className="font-medium text-gray-900 hover:text-[#1e3a8a] inline-flex items-center gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">{clientName(c)}<ChevronRight size={13} className="text-gray-400" aria-hidden /></Link></td>
+                  <td className="px-4 py-2"><Link href={to(c)} prefetch={false} className="font-medium text-gray-900 hover:text-[#1e3a8a] inline-flex items-center gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">{clientName(c)}<ChevronRight size={13} className="text-gray-400" aria-hidden /></Link></td>
                   <td className="px-2 py-2"><FirmDot f={c.firm} /></td>
                   {cols.map(([h, f]) => <td key={h} className="px-2 py-2 text-xs whitespace-nowrap">{f(c)}</td>)}
                   <td className="px-2 py-2 text-right tabular-nums text-xs">{feeOf(c) ? gbp(feeOf(c)) : '—'}</td>

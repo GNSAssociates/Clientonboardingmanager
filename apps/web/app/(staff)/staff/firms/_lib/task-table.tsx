@@ -32,9 +32,9 @@ export function TaskTable({ tasks, view, here, showStaff = true, showClient = tr
           <tbody className="divide-y divide-gray-100">
             {tasks.map((t) => (
               <tr key={taskRef(t)} {...row(toTask(t))}>
-                <td className="px-4 py-2"><Link href={toTask(t)} className="font-medium text-[#1e3a8a] hover:underline inline-flex items-center gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">{t.title}<ChevronRight size={13} className="text-gray-400" aria-hidden /></Link></td>
-                {showClient && <td className="px-2 py-2 text-xs"><Link href={toClient(t)} className="hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">{t.clientName}</Link> <FirmDot f={t.firm} /></td>}
-                {showStaff && <td className="px-2 py-2 text-xs">{t.staff ? <Link href={toStaff(t.staff.trim())} className="hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">{t.staff}</Link> : <span className="text-gray-500">unassigned</span>}</td>}
+                <td className="px-4 py-2"><Link href={toTask(t)} prefetch={false} className="font-medium text-[#1e3a8a] hover:underline inline-flex items-center gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">{t.title}<ChevronRight size={13} className="text-gray-400" aria-hidden /></Link></td>
+                {showClient && <td className="px-2 py-2 text-xs"><Link href={toClient(t)} prefetch={false} className="hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">{t.clientName}</Link> <FirmDot f={t.firm} /></td>}
+                {showStaff && <td className="px-2 py-2 text-xs">{t.staff ? <Link href={toStaff(t.staff.trim())} prefetch={false} className="hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">{t.staff}</Link> : <span className="text-gray-500">unassigned</span>}</td>}
                 <td className="px-2 py-2 text-xs whitespace-nowrap">{due(t)}</td>
                 <td className="px-2 py-2"><TaskStatus s={t.status} /></td>
               </tr>
@@ -45,7 +45,7 @@ export function TaskTable({ tasks, view, here, showStaff = true, showClient = tr
       <ul className="md:hidden divide-y divide-gray-100">
         {tasks.map((t) => (
           <li key={taskRef(t)}>
-            <Link href={toTask(t)} className="block px-4 py-3 focus-visible:outline-none focus-visible:bg-blue-50">
+            <Link href={toTask(t)} prefetch={false} className="block px-4 py-3 focus-visible:outline-none focus-visible:bg-blue-50">
               <div className="flex items-start justify-between gap-2"><p className="font-medium text-[#1e3a8a]">{t.title}</p><TaskStatus s={t.status} /></div>
               <p className="text-xs text-gray-600 mt-0.5">{[showClient && t.clientName, showStaff && (t.staff ?? 'unassigned')].filter(Boolean).join(' · ')}</p>
               <p className="text-xs mt-0.5">{due(t)}</p>

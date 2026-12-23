@@ -150,12 +150,12 @@ function Dashboard({ data, view }: { data: Data; view: View }) {
                         const red = id !== 'all' && id !== 'dl_win' && n > 0;
                         return (
                           <td key={id} className="text-right px-2 py-1">
-                            {n ? <Link href={list(id, f)} className={`inline-flex items-center justify-end min-h-[40px] min-w-[40px] px-2 rounded-lg tabular-nums font-semibold hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a] ${red ? 'text-red-700' : 'text-gray-900'}`}>{n.toLocaleString('en-GB')}</Link>
+                            {n ? <Link href={list(id, f)} prefetch className={`inline-flex items-center justify-end min-h-[40px] min-w-[40px] px-2 rounded-lg tabular-nums font-semibold hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a] ${red ? 'text-red-700' : 'text-gray-900'}`}>{n.toLocaleString('en-GB')}</Link>
                                : <span className="px-2 text-gray-500 tabular-nums">0</span>}
                           </td>
                         );
                       })}
-                      <td className="text-right px-4 py-2 tabular-nums">{fee ? <Link href={list('fee', f)} className="hover:underline">{gbp(fee)}</Link> : <span className="text-gray-500">—</span>}</td>
+                      <td className="text-right px-4 py-2 tabular-nums">{fee ? <Link href={list('fee', f)} prefetch className="hover:underline">{gbp(fee)}</Link> : <span className="text-gray-500">—</span>}</td>
                     </tr>
                   );
                 })}
@@ -179,7 +179,7 @@ function Dashboard({ data, view }: { data: Data; view: View }) {
       <section className="rounded-2xl border border-red-200 bg-red-50/40 shadow-sm p-4">
         <div className="flex flex-wrap items-baseline gap-2">
           <h2 className="text-sm font-bold text-[#cc2229] flex items-center gap-1.5"><AlertTriangle size={15} aria-hidden /> Needs attention</h2>
-          <Link href={list(ANY.id)} className="text-xs text-red-800 underline-offset-2 hover:underline">{plural(count(ANY.id), 'client')}, open them all</Link>
+          <Link href={list(ANY.id)} prefetch className="text-xs text-red-800 underline-offset-2 hover:underline">{plural(count(ANY.id), 'client')}, open them all</Link>
         </div>
         <div className="mt-3 grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
           {ATTENTION.map((g) => (
@@ -239,7 +239,7 @@ function MetricRow({ m, n, w, to }: { m: Metric; n: number | null; w: number; to
     <li>
       {n === 0
         ? <span className="w-full flex items-center justify-between gap-2 px-2 min-h-[44px] text-xs">{body}</span>
-        : <Link href={to} className="w-full flex items-center justify-between gap-2 px-2 min-h-[44px] rounded-lg text-xs text-left hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">{body}</Link>}
+        : <Link href={to} prefetch className="w-full flex items-center justify-between gap-2 px-2 min-h-[44px] rounded-lg text-xs text-left hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">{body}</Link>}
     </li>
   );
 }

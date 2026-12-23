@@ -198,7 +198,7 @@ function ClientList({ data, view, id }: { data: Data; view: View; id: string }) 
               {list.slice(0, shown).map((c) => (
                 <tr key={c.key} {...row(toClient(c))}>
                   <td className="px-4 py-2">
-                    <Link href={toClient(c)} className="font-medium text-gray-900 text-left inline-flex items-center gap-1 rounded hover:text-[#1e3a8a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">
+                    <Link href={toClient(c)} prefetch={false} className="font-medium text-gray-900 text-left inline-flex items-center gap-1 rounded hover:text-[#1e3a8a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">
                       {clientName(c)}<ChevronRight size={13} className="text-gray-400" aria-hidden />
                     </Link>
                     <p className="text-xs text-gray-600">{c.companyNumber ?? 'no company number'}{c.directorName && ` · ${c.directorName}`}{closed(c) && <span className="text-red-700"> · {c.chStatus}</span>}</p>
@@ -221,7 +221,7 @@ function ClientList({ data, view, id }: { data: Data; view: View; id: string }) 
         <ul className="md:hidden divide-y divide-gray-100">
           {list.slice(0, shown).map((c) => (
             <li key={c.key}>
-              <Link href={toClient(c)} className="block px-4 py-3 focus-visible:outline-none focus-visible:bg-blue-50">
+              <Link href={toClient(c)} prefetch={false} className="block px-4 py-3 focus-visible:outline-none focus-visible:bg-blue-50">
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-medium text-gray-900">{clientName(c)}</p>
                   <FirmDot f={c.firm} />

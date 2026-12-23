@@ -174,7 +174,7 @@ export function WindowSlider({ win, setWin }: { win: number; setWin: (n: number)
 export function Tile({ to, label, value, sub, tone = 'plain', Icon }: { to: string; label: string; value: number | string; sub: string; tone?: Tone; Icon?: typeof Clock }) {
   const zero = value === 0 || value === '—';
   return (
-    <Link href={to} className="group text-left bg-white border border-gray-200 rounded-2xl shadow-sm px-4 py-3 hover:border-[#1e3a8a] hover:shadow-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">
+    <Link href={to} prefetch className="group text-left bg-white border border-gray-200 rounded-2xl shadow-sm px-4 py-3 hover:border-[#1e3a8a] hover:shadow-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">
       <p className="text-xs font-medium text-gray-700 flex items-center gap-1">{Icon && <Icon size={12} aria-hidden />}{label}</p>
       <p className={`text-2xl sm:text-3xl font-bold tabular-nums ${zero ? 'text-gray-500' : toneText[tone]}`}>{typeof value === 'number' ? value.toLocaleString('en-GB') : value}</p>
       <p className="text-xs text-gray-600 flex items-center justify-between gap-2">{sub}<ChevronRight size={13} className="text-gray-400 group-hover:text-[#1e3a8a] shrink-0" aria-hidden /></p>
@@ -256,10 +256,15 @@ export function TaskStatus({ s }: { s: string }) {
   return <span className={`inline-block text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${cls}`}>{s || 'No status'}</span>;
 }
 
-/** A table row that opens a page when clicked anywhere (the real link stays in the first cell for keyboard and new-tab use). */
+/**
+ * A table row that opens a page when clicked anywhere (the real link stays in the first cell for keyboard and new-tab use).
+ * The page is fetched when the pointer reaches the row, so the click is instant without fetching all 200 rows up front:
+ * give the links inside `prefetch={false}`.
+ */
 export function useRowNav() {
   const router = useRouter();
   return (to: string) => ({
+    onMouseEnter: () => router.prefetch(to),
     onClick: (e: React.MouseEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || (e.target as HTMLElement).closest('a,button,input,select')) return;
       if (window.getSelection()?.toString()) return; // they were selecting text, e.g. a company number

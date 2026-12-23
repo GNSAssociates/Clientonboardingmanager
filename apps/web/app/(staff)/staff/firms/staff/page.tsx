@@ -36,7 +36,7 @@ export default function StaffPage() {
                   <tbody className="divide-y divide-gray-100">
                     {staff.map((s) => (
                       <tr key={s.name} {...row(to(s.name))}>
-                        <td className="px-4 py-2"><Link href={to(s.name)} className="font-medium text-[#1e3a8a] hover:underline inline-flex items-center gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">{s.name}<ChevronRight size={13} className="text-gray-400" aria-hidden /></Link></td>
+                        <td className="px-4 py-2"><Link href={to(s.name)} prefetch={false} className="font-medium text-[#1e3a8a] hover:underline inline-flex items-center gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">{s.name}<ChevronRight size={13} className="text-gray-400" aria-hidden /></Link></td>
                         <td className="px-2 py-2 text-right tabular-nums">{s.open.length}</td>
                         <td className={`px-2 py-2 text-right tabular-nums ${s.late ? 'text-red-700 font-semibold' : 'text-gray-600'}`}>{s.late}</td>
                         <td className="px-2 py-2 text-right tabular-nums">{s.clients}</td>
@@ -50,7 +50,7 @@ export default function StaffPage() {
               <ul className="md:hidden divide-y divide-gray-100">
                 {staff.map((s) => (
                   <li key={s.name}>
-                    <Link href={to(s.name)} className="block px-4 py-3 focus-visible:outline-none focus-visible:bg-blue-50">
+                    <Link href={to(s.name)} prefetch={false} className="block px-4 py-3 focus-visible:outline-none focus-visible:bg-blue-50">
                       <p className="font-medium text-[#1e3a8a]">{s.name}</p>
                       <p className="text-xs text-gray-600">{plural(s.open.length, 'open task')} · <span className={s.late ? 'text-red-700 font-semibold' : ''}>{s.late} past due</span> · {plural(s.clients, 'client')}</p>
                     </Link>

@@ -48,7 +48,7 @@ function Owners({ data, view }: { data: Data; view: View }) {
           <tbody className="divide-y divide-gray-100">
             {rows.map((r) => (
               <tr key={r.o} {...row(to(r.o))}>
-                <td className="px-4 py-2"><Link href={to(r.o)} className="font-medium text-[#1e3a8a] hover:underline inline-flex items-center gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">{ownerLabel(r.o)}<ChevronRight size={13} className="text-gray-400" aria-hidden /></Link></td>
+                <td className="px-4 py-2"><Link href={to(r.o)} prefetch={false} className="font-medium text-[#1e3a8a] hover:underline inline-flex items-center gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]">{ownerLabel(r.o)}<ChevronRight size={13} className="text-gray-400" aria-hidden /></Link></td>
                 <td className={num}>{r.clients.toLocaleString('en-GB')}</td>
                 <td className={num}>{r.due}</td>
                 <td className={`${num} ${r.over ? 'text-red-700 font-semibold' : ''}`}>{r.over}</td>

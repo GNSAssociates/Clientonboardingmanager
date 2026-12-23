@@ -16,6 +16,10 @@ const nextConfig = {
   // on every <Image>. Serve images unoptimized — they still display, and this
   // clears the flood of "sharp is required" errors and any related 500s.
   images: { unoptimized: true },
+  // Logos hardly ever change: let the browser keep them a day instead of asking again on every page.
+  async headers() {
+    return [{ source: "/logos/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] }];
+  },
   // Self-contained server build (server.js + a pruned node_modules) for
   // non-Vercel Node.js hosts (e.g. cPanel). Only enabled for that build (via
   // CPANEL_BUILD=1) — Vercel has its own optimized output and this is left
