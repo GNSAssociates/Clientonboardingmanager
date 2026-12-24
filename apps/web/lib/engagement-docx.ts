@@ -123,7 +123,7 @@ export async function buildEngagementDocx(input: LetterData): Promise<Buffer> {
   const totalOneoff = oneoff.reduce((s, x) => s + x.price, 0) + customFees.reduce((s, x) => s + x.price, 0);
   const monthlyIds = monthly.map((s) => s.id ?? "");
 
-  const schedulesHtml = buildSchedulesHtml({ serviceIds: monthlyIds, hasOneoff: oneoff.length > 0 || customFees.length > 0, firmName: f.name, regBody: f.regBody, minimum: isMinimum(d.dataTerms) });
+  const schedulesHtml = buildSchedulesHtml({ serviceIds: monthlyIds, hasOneoff: oneoff.length > 0 || customFees.length > 0, firmName: f.name, regBody: f.regBody, minimum: isMinimum(d.dataTerms), clientType: d.clientType });
   const tobOpts = { firmName: f.name, firmLegalName: f.legalName, firmAddress: `${f.address}, ${f.city} ${f.postcode}`, regBody, firmEmail: f.email };
   const termsHtml = buildTermsOfBusinessHtml({ ...tobOpts, dataTerms: d.dataTerms });
   const privacyHtml = buildPrivacyNoticeHtml({ ...tobOpts, companyNumber: f.companyNumber, icoNumber: f.icoNumber || d.dataTerms?.icoNumber, dataTerms: d.dataTerms });

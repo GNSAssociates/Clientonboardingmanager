@@ -351,6 +351,7 @@ export async function buildEngagementPdf(input: EngagementPdfInput): Promise<Buf
   const cancel = rightToCancel(f, d.clientType, d.dataTerms);
   const schedulesHtml = buildSchedulesHtml({
     minimum,
+    clientType: d.clientType,
     serviceIds: monthlyIds,
     hasOneoff: oneoff.length > 0 || customFees.length > 0,
     firmName: f.name,

@@ -363,6 +363,7 @@ export function buildLetterHtml(d: LetterData): string {
   const cancel = rightToCancel(f, d.clientType, d.dataTerms);
   const schedulesHtml = buildSchedulesHtml({
     minimum,
+    clientType: d.clientType,
     serviceIds: monthlyIds,
     hasOneoff: oneoff.length > 0 || customOneoff.length > 0,
     firmName: f.name,

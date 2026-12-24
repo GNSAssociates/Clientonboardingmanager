@@ -24,6 +24,9 @@ export interface ServiceSchedule {
  * data is used, so UK GDPR Article 28(3) requires these terms in the contract.
  * Each sentence covers a point the Article lists; none is optional.
  */
+/** Clients who may have staff. Their letters carry the payroll data terms even before they buy payroll. */
+const MAY_EMPLOY = new Set(['limited', 'llp', 'sole_trader', 'partnership']);
+
 const PAYROLL_DATA_TERMS = [
   'For payroll, you are the data controller of your employees\' personal data and we are your data processor, for as long as we run your payroll. The data is their contact, pay, tax, National Insurance, pension, bank and absence details, used only to run your payroll.',
   'We will use it only on your written instructions, including for any transfer outside the UK, unless the law requires otherwise, and will tell you if we think an instruction breaks data protection law. We will keep it secure, and everyone who handles it is bound to keep it confidential. We will tell you without undue delay if there is a personal data breach, and help you to answer requests from your employees and to meet your own data protection duties. We will give you the information you need to check that we are doing this, and allow reasonable audits. When we stop running your payroll we will return or delete the data, as you choose, unless the law requires us to keep it.',
@@ -239,10 +242,15 @@ export function buildSchedulesHtml(opts: {
   regBody: string;
   /** Version 4 letters (lib/letter-clauses.ts). */
   minimum?: boolean;
+  clientType?: string;
 }): string {
   const ctx = { firmName: opts.firmName, regBody: opts.regBody, minimum: opts.minimum };
   const selected = SERVICE_SCHEDULES.filter((s) => opts.serviceIds.includes(s.id));
   const schedules = [...selected, ...(opts.hasOneoff || selected.length === 0 ? [ADHOC_SCHEDULE] : [])];
+  // With payroll these sit in its schedule; without it, they are here in case it is added later.
+  const payrollTerms = opts.minimum && MAY_EMPLOY.has(opts.clientType ?? 'limited') && !opts.serviceIds.includes('paye')
+    ? `\n  <h2>Payroll data terms</h2>\n  ${p('These terms apply only if we agree with you to run your payroll, now or later.')}${PAYROLL_DATA_TERMS.map(p).join('')}`
+    : '';
 
   return schedules
     .map(
@@ -252,5 +260,5 @@ export function buildSchedulesHtml(opts: {
   ${s.html(ctx)}
   </div>`
     )
-    .join('\n');
+    .join('\n') + payrollTerms;
 }

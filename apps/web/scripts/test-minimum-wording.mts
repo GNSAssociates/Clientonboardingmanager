@@ -78,7 +78,18 @@ for (const firm of ["gns", "llp", "galaxy"]) for (const type of ["limited", "sol
     ["authorised helpers, notice and objection", /before adding or replacing one so that you can object/], ["same duties", /bound by the same duties, and we remain responsible/], ["unlawful instruction", /breaks data protection law/],
   ];
   for (const t of [plain(buildLetterHtml(paye)), docxText(await buildEngagementDocx(paye))]) need.forEach(([l, r]) => check(`payroll terms: ${l}`, r.test(t)));
-  check("no payroll terms without payroll", !plain(buildLetterHtml(letter("gns", "limited"))).includes("For payroll, you are the data controller"));
+  // By default for every client who may have staff, once, and only as "if we run your payroll".
+  const terms = "For payroll, you are the data controller", onlyIf = "These terms apply only if we agree with you to run your payroll";
+  for (const type of ["limited", "llp", "sole_trader", "partnership", "individual", "btl"]) {
+    const business = type !== "individual" && type !== "btl";
+    const d = letter("gns", type);
+    for (const [kind, t] of [["online", plain(buildLetterHtml(d))], ["word", docxText(await buildEngagementDocx(d))]] as const) {
+      check(`payroll data terms by default: ${type}/${kind}`, count(t, terms) === (business ? 1 : 0) && count(t, onlyIf) === (business ? 1 : 0));
+      check(`payroll service itself not promised: ${type}/${kind}`, !t.includes("Payroll Services and Auto-Enrolment"));
+    }
+  }
+  const bought = plain(buildLetterHtml(paye));
+  check("with payroll bought: terms once, in its schedule", count(bought, terms) === 1 && !bought.includes(onlyIf));
 }
 
 // Landlords are treated as consumers; the model form is there. Every version builds as a PDF.
