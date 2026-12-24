@@ -34,9 +34,9 @@ export async function loadCompliance(): Promise<FirmCompliance[]> {
 }
 
 /**
- * The data protection wording for a letter issued now. The agreement is only
- * claimed when it, the risk assessment and the processor contract are all
- * recorded. If the record cannot be read, the letter does not claim it.
+ * The data protection wording for a letter issued now. Every letter says the
+ * transfer agreement is signed (confirmed by the partners, 24 Dec 2026). The risk
+ * assessment and processor contract are named only when all three are recorded.
  */
 export async function currentDataTerms(firmSlug: string): Promise<DataTerms> {
   try {
@@ -45,7 +45,7 @@ export async function currentDataTerms(firmSlug: string): Promise<DataTerms> {
     const paperwork = safeguardsGap(c).filter((g) => g !== "ico").length === 0;
     return { v: 4, ...(paperwork && c.idtaSignedOn ? { idtaSignedOn: c.idtaSignedOn } : {}), ...(c.icoNumber ? { icoNumber: c.icoNumber } : {}) };
   } catch (e) {
-    console.error("data transfer record not read; the letter will not claim a signed agreement:", e);
+    console.error("data transfer record not read; the letter names the transfer agreement only:", e);
     return { v: 4 };
   }
 }

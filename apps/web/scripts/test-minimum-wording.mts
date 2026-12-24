@@ -48,7 +48,8 @@ for (const firm of ["gns", "llp", "galaxy"]) for (const type of ["limited", "sol
     check(`${at}: both other practices named`, otherPractices(f.legalName).every((n) => t.includes(n)));
     check(`${at}: shared resources and security said once`, count(t, "We share staff, offices, servers, software and other resources") === 1 && count(t, "a secure VPN with multi-factor authentication") === 1);
     check(`${at}: Nepal said twice only (who does the work, transfer)`, count(t, "Nepal") === 2);
-    check(`${at}: unsigned agreement never claimed`, !t.includes("International Data Transfer Agreement"));
+    check(`${at}: signed transfer agreement named once, no date, others not claimed`, count(t, "a signed International Data Transfer Agreement") === 1 && !/transfer risk assessment|covered by a data processing agreement|signed (on|with that company on) \d/.test(t));
+    check(`${at}: ACCA named as supervisor once`, count(t, "We are supervised for this by the Association of Chartered Certified Accountants (ACCA)") === 1);
     // UK GDPR Article 13
     check(`${at}: controller, contact, why, need`, t.includes("we are the 'data controller'") && t.includes(f.email) && t.includes("legitimate interests") && t.includes("Without it we may not be able to act"));
     check(`${at}: recipients, retention, rights, complaints`, t.includes("HM Revenue & Customs, Companies House") && t.includes("normally 6 years after our engagement ends") && t.includes("Request erasure") && t.includes("Right to withdraw consent") && t.includes("acknowledge your complaint within 30 days") && t.includes("ico.org.uk"));

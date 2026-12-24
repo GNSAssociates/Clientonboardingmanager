@@ -21,6 +21,8 @@
 import type { FirmConfig } from "./firms";
 
 export const ASSOCIATED_COMPANY = "GNS Associates Private Limited";
+/** Anti-money laundering supervisor of all three practices (partners, 24 Dec 2026). */
+export const AML_SUPERVISOR = "the Association of Chartered Certified Accountants (ACCA)";
 /** The Nepal company's correct name (partners, 24 Dec 2026), used from version 4. Issued letters keep the name they were sent with. */
 export const NEPAL_COMPANY = "G.N.S. Associates Pvt. Ltd.";
 
@@ -63,7 +65,7 @@ export interface DataTerms {
    * clients. Follows the AML/GDPR consultant's templates (Nov 2026) in calmer words.
    */
   v: 2 | 3 | 4;
-  /** The day the ICO's International Data Transfer Agreement was signed. Absent = not signed, and the letter must not claim it. */
+  /** The day the ICO's International Data Transfer Agreement was signed, once all three documents are recorded. Before version 4, absent = the letter must not claim it. */
   idtaSignedOn?: string;
   /** ICO number recorded in the Engagement Hub, for a practice whose settings have none. */
   icoNumber?: string;
@@ -96,9 +98,11 @@ const ukDate = (iso: string) =>
  */
 export function transferSafeguardText(terms: DataTerms, email: string): string {
   if (terms.v === 4) {
+    // The partners confirmed on 24 Dec 2026 that all three practices have signed the transfer agreement.
+    // The other two documents are named only once recorded in the Engagement Hub.
     return terms.idtaSignedOn
       ? `This is covered by a data processing agreement, the Information Commissioner's International Data Transfer Agreement and a transfer risk assessment. You can ask us for a copy of the safeguards at ${email}.`
-      : "";
+      : `This is covered by a signed International Data Transfer Agreement, the safeguard set by the Information Commissioner's Office. You can ask us for a copy at ${email}.`;
   }
   if (terms.v === 3) {
     return terms.idtaSignedOn
@@ -241,7 +245,7 @@ export function identityChecks(firm: FirmConfig, clientType?: string, terms?: Da
     return {
       heading: "Identity checks",
       paras: [
-        { text: `Like all UK accountancy firms, we must check the identity of our clients${clientType === "individual" ? "" : ", and of anyone who owns or controls the business,"} before we start work, and review these checks from time to time. We may ask you for documents and information, and can start or continue work only once we have them.${onRegister ? " If the details you give us differ from the Companies House register, we may have to let Companies House know." : ""}` },
+        { text: `Like all UK accountancy firms, we must check the identity of our clients${clientType === "individual" ? "" : ", and of anyone who owns or controls the business,"} before we start work, and review these checks from time to time. We may ask you for documents and information, and can start or continue work only once we have them. We are supervised for this by ${AML_SUPERVISOR}.${onRegister ? " If the details you give us differ from the Companies House register, we may have to let Companies House know." : ""}` },
         { text: "Occasionally the law may require us to report certain matters or to pause our work, and we may not be able to discuss this with you." },
       ],
     };
