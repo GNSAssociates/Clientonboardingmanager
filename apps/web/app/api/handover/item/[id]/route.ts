@@ -5,6 +5,7 @@
  * pending — NI figures missing for two employees" is the difference between a
  * line somebody can act on and one they have to ask a partner about.
  */
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/session";
@@ -23,6 +24,8 @@ const patchSchema = z.object({
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const body = await req.json().catch(() => ({}));
   const parsed = patchSchema.safeParse(body);

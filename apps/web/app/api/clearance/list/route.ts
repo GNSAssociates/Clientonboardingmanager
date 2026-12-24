@@ -1,3 +1,4 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 import { getDb } from "@gns/db";
@@ -18,6 +19,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   try {
     const db = getDb();

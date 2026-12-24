@@ -11,6 +11,7 @@
  * disengagement list like any other. Nothing about them is special except that
  * we never sent them an engagement link.
  */
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID, randomBytes } from "node:crypto";
 import { getDb, createOnboardingLink } from "@gns/db";
@@ -23,6 +24,8 @@ export const runtime = "nodejs";
 export async function POST(req: NextRequest) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const body = (await req.json().catch(() => ({}))) as {
     companyName?: string;

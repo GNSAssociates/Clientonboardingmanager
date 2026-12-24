@@ -1,4 +1,5 @@
 'use client';
+import { showNotice } from '@/lib/notice';
 import { useState, Suspense, useEffect, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Image from 'next/image';
@@ -168,7 +169,7 @@ function CompanyPageInner() {
         if (directors.length > 0) setSelectedDirector(directors[0]?.name ?? '');
         setAutoLookupDone(true);
         setStep('preview');
-      } catch {}
+      } catch { showNotice('The company could not be looked up. Check the connection and try again.'); }
     }, 500);
     return () => { if (lookupTimer.current) clearTimeout(lookupTimer.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -178,9 +179,9 @@ function CompanyPageInner() {
   useEffect(() => {
     if (!company?.number) { setDuplicates([]); return; }
     fetch(`/api/onboarding/links/check-duplicate?companyNumber=${encodeURIComponent(company.number)}&companyName=${encodeURIComponent(company.name)}`)
-      .then((r) => r.json())
+      .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
       .then((d) => setDuplicates(d.duplicates ?? []))
-      .catch(() => {});
+      .catch(() => showNotice('Could not check whether this company already has a letter. Please check the Clients list.'));
   }, [company?.number, company?.name]);
 
   // Name search typeahead

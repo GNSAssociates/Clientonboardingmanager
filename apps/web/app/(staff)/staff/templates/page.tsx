@@ -1,4 +1,5 @@
 'use client';
+import { showNotice } from '@/lib/notice';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { FileText, Mail, Braces, Eye, Handshake, FileSignature, Save, RotateCcw, ChevronDown, Check, Loader2, Plus, Trash2, X } from 'lucide-react';
 
@@ -26,16 +27,23 @@ const SAMPLE = {
   ch: { number: '12345678', status: 'Active', address: '1 Example Street, London, EC1A 1AA', incorporationDate: '2019-05-01', natureOfBusiness: '62020' },
 };
 
+/** The server answers with {"error": "..."}; show only the words. */
+function reason(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e);
+  try { return JSON.parse(text).error || text; } catch { return text; }
+}
+
 async function previewLetter(regBody: string) {
   const res = await fetch('/api/onboarding/letter-preview', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...SAMPLE, regBody }),
   });
-  if (!res.ok) { alert('Could not build preview'); return; }
+  if (!res.ok) { showNotice('The preview could not be built.'); return; }
   const html = await res.text();
   const w = window.open('', '_blank');
   if (w) { w.document.write(html); w.document.close(); }
+  else showNotice('Your browser blocked the preview. Allow pop-ups for this site and try again.');
 }
 
 // ── Editable email templates ────────────────────────────────────────────────
@@ -93,7 +101,7 @@ function EmailEditor({ tpl, variables, onSaved, onDeleted }: {
       onSaved({ ...tpl, subject, body, isOverridden: true, updatedAt: new Date().toISOString() });
       setSavedTick(true); setTimeout(() => setSavedTick(false), 2000);
     } catch (e) {
-      alert('Save failed: ' + (e instanceof Error ? e.message : String(e)));
+      showNotice('Not saved: ' + reason(e));
     } finally { setSaving(false); }
   };
 
@@ -106,7 +114,7 @@ function EmailEditor({ tpl, variables, onSaved, onDeleted }: {
       setSubject(tpl.defaultSubject); setBody(tpl.defaultBody);
       onSaved({ ...tpl, subject: tpl.defaultSubject, body: tpl.defaultBody, isOverridden: false, updatedAt: null });
     } catch (e) {
-      alert('Reset failed: ' + (e instanceof Error ? e.message : String(e)));
+      showNotice('Not reset: ' + reason(e));
     } finally { setSaving(false); }
   };
 
@@ -118,7 +126,7 @@ function EmailEditor({ tpl, variables, onSaved, onDeleted }: {
       if (!res.ok) throw new Error(await res.text());
       onDeleted(tpl.key);
     } catch (e) {
-      alert('Delete failed: ' + (e instanceof Error ? e.message : String(e)));
+      showNotice('Not deleted: ' + reason(e));
       setSaving(false);
     }
   };
@@ -129,10 +137,11 @@ function EmailEditor({ tpl, variables, onSaved, onDeleted }: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ subject, body, firmSlug: 'gns' }),
     });
-    if (!res.ok) { alert('Could not build preview'); return; }
+    if (!res.ok) { showNotice('The preview could not be built.'); return; }
     const html = await res.text();
     const w = window.open('', '_blank');
     if (w) { w.document.write(html); w.document.close(); }
+  else showNotice('Your browser blocked the preview. Allow pop-ups for this site and try again.');
   };
 
   return (

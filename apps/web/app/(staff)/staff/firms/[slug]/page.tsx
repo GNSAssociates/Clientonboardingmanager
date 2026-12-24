@@ -1,4 +1,6 @@
 'use client';
+import { loadJson, loadFailed } from '@/lib/load-json';
+import { showNotice } from '@/lib/notice';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -72,9 +74,9 @@ export default function FirmDashboard() {
 
   const load = useCallback(() => {
     setLoading(true);
-    fetch(`/api/onboarding/firms/${slug}`)
-      .then((r) => r.json())
+    loadJson<FirmStats>(`/api/onboarding/firms/${slug}`)
       .then(setData)
+      .catch(() => loadFailed('The figures'))
       .finally(() => setLoading(false));
   }, [slug]);
 
@@ -90,11 +92,13 @@ export default function FirmDashboard() {
       });
       const json = await res.json();
       if (res.ok) {
-        alert(`Follow-up #${json.followUpNumber} sent successfully.`);
+        showNotice(`Follow-up #${json.followUpNumber} sent.`, true);
         load();
       } else {
-        alert(json.error || 'Failed to send follow-up');
+        showNotice(json.error || 'The follow-up was not sent.');
       }
+    } catch {
+      showNotice('Network error. Check the email log before sending it again.');
     } finally {
       setFollowUpLoading(null);
     }
@@ -163,8 +167,8 @@ export default function FirmDashboard() {
     <div className="min-h-screen bg-[#fdfcf9]">
       {/* Header */}
       <div className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-4">
               <button onClick={() => router.push('/staff')} className="p-2 rounded-lg hover:bg-gray-100 transition-colors text-gray-500">
                 <ArrowLeft size={18} />
@@ -254,7 +258,7 @@ export default function FirmDashboard() {
         {/* Onboardings Table */}
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
           {/* Tabs */}
-          <div className="flex border-b border-gray-100 px-6 pt-5">
+          <div className="flex border-b border-gray-100 px-6 pt-5 overflow-x-auto">
             {([
               { key: 'sent', label: `Sent (${stats.sent})` },
               { key: 'accepted', label: `Signed (${stats.accepted})` },
@@ -266,7 +270,7 @@ export default function FirmDashboard() {
               <button
                 key={tab.key}
                 onClick={() => setActiveTab(tab.key)}
-                className={`mr-6 pb-3 text-sm font-medium border-b-2 transition-colors ${
+                className={`flex-shrink-0 mr-6 pb-3 text-sm font-medium border-b-2 transition-colors ${
                   activeTab === tab.key
                     ? 'border-current text-gray-900'
                     : 'border-transparent text-gray-400 hover:text-gray-600'

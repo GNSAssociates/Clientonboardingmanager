@@ -1,9 +1,10 @@
 'use client';
+import { loadJson, loadFailed } from '@/lib/load-json';
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { feeTotals, gbp } from '@/lib/fees';
 import { ClientMenu } from '../_client-menu';
-import { RefreshCw, Users, Filter, Plus, ArrowRight, Search, BellRing, Eraser, PlayCircle, Banknote, ChevronDown, ChevronRight } from 'lucide-react';
+import { RefreshCw, Users, Filter, Plus, ArrowRight, Search, BellRing, PlayCircle, Banknote, ChevronDown, ChevronRight } from 'lucide-react';
 
 interface LinkRow {
   id: string;
@@ -96,10 +97,9 @@ export default function ClientsPage() {
   const [openHistory, setOpenHistory] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    fetch('/api/onboarding/links/list')
-      .then((r) => r.json())
-      .then((data: LinkRow[]) => setRows(Array.isArray(data) ? data : []))
-      .catch(() => setRows([]))
+    loadJson<LinkRow[]>('/api/onboarding/links/list')
+      .then(setRows)
+      .catch(() => loadFailed('The client list'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -115,17 +115,6 @@ export default function ClientsPage() {
   };
 
   const done = (message: string) => { setToast(message); load(); };
-
-  const clearAll = async () => {
-    if (!confirm('Delete ALL client data for a fresh start? Every client, letter, clearance and document record will be removed. This cannot be undone.')) return;
-    if (prompt('Type DELETE ALL to confirm') !== 'DELETE ALL') { setToast('Cancelled — nothing was deleted.'); return; }
-    setBusy('all'); setToast('');
-    try {
-      const res = await fetch('/api/admin/clear-data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'DELETE ALL' }) });
-      if (res.ok) { setToast('🧹 All data cleared — starting fresh.'); load(); }
-      else setToast('❌ Clear failed');
-    } finally { setBusy(null); }
-  };
 
   const processDD = async () => {
     setBusy('dd'); setToast('');
@@ -230,14 +219,6 @@ export default function ClientsPage() {
           >
             {busy === 'dd' ? <RefreshCw size={15} className="animate-spin" /> : <Banknote size={15} />} Set up pending Direct Debits
           </button>
-          <button
-            onClick={clearAll}
-            disabled={busy === 'all'}
-            className="flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold border border-red-200 text-red-600 hover:bg-red-50"
-            title="Delete all client data for a fresh start"
-          >
-            {busy === 'all' ? <RefreshCw size={15} className="animate-spin" /> : <Eraser size={15} />} Clear all data
-          </button>
           <Link
             href="/onboarding"
             className="flex items-center gap-2 px-4 py-2.5 text-white font-semibold rounded-xl text-sm"
@@ -295,12 +276,12 @@ export default function ClientsPage() {
       </div>
 
       {/* Status tabs */}
-      <div className="flex items-center gap-1 border-b border-gray-200 -mb-3">
+      <div className="flex items-center gap-1 border-b border-gray-200 -mb-3 overflow-x-auto">
         {STATUS_TABS.map((tab) => (
           <button
             key={tab.key}
             onClick={() => setStatusFilter(tab.key)}
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            className={`flex-shrink-0 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
               statusFilter === tab.key
                 ? 'border-purple-600 text-purple-700'
                 : 'border-transparent text-gray-500 hover:text-gray-700'

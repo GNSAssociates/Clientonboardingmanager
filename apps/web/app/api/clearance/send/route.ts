@@ -1,3 +1,4 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 import { getDb, insertClearanceRequest } from "@gns/db";
@@ -12,6 +13,8 @@ const PDF_MIME = "application/pdf";
 export async function POST(req: NextRequest) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const body = await req.json() as {
     caseId: string;

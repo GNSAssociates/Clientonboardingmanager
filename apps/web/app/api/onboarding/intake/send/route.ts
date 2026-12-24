@@ -11,6 +11,7 @@
  * the letter, the clearance request, the OneDrive folder and the email log all
  * behave exactly as they do from the wizard.
  */
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getOnboardingLinkByToken } from "@gns/db";
 import { getSession } from "@/lib/auth/session";
@@ -23,6 +24,8 @@ export const maxDuration = 60;
 export async function POST(req: NextRequest) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const { token } = (await req.json().catch(() => ({}))) as { token?: string };
   if (!token) return NextResponse.json({ error: "No draft token." }, { status: 400 });

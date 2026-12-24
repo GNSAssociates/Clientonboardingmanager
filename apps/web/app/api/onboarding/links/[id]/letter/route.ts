@@ -1,9 +1,9 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getOnboardingLinkByToken, updateOnboardingLink } from "@gns/db";
 import { getFirm } from "@/lib/firms";
 import { buildLetterHtml, type LetterService, type CustomFee, type ScopeRow, type ChDetails } from "@/lib/letter-html";
 import { loadEngagementLetterOverrides } from "@/lib/template-overrides.server";
-import { getSession } from "@/lib/auth/session";
 import { resolve648 } from "@/lib/form-648-shared";
 
 export const dynamic = "force-dynamic";
@@ -60,9 +60,8 @@ export async function GET(
      client holding the token must not be able to produce one. */
   const wantSpecimen = req.nextUrl.searchParams.get("specimen") === "1";
   if (wantSpecimen && !link.signedHtml) {
-    if (!getSession()) {
-      return NextResponse.json({ error: "Staff sign-in required to preview a signed copy." }, { status: 401 });
-    }
+    const refused = await refuseUnlessOnboardingStaff();
+    if (refused) return refused;
     try {
       const { buildEngagementPdf, engagementPdfFilename } = await import("@/lib/engagement-pdf");
       const m = (link.letterMeta ?? {}) as Record<string, unknown>;

@@ -1,4 +1,5 @@
 'use client';
+import { loadJson, loadFailed } from '@/lib/load-json';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { RefreshCw, ClipboardCheck, CheckCircle2, Clock, ArrowRight, FileSignature } from 'lucide-react';
@@ -20,8 +21,9 @@ export default function ReviewsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch('/api/onboarding/links/list').then((r) => r.json())
-      .then((d: LinkRow[]) => setRows(Array.isArray(d) ? d : [])).catch(() => setRows([])).finally(() => setLoading(false));
+    loadJson<LinkRow[]>('/api/onboarding/links/list')
+      .then(setRows)
+      .catch(() => loadFailed('The client list')).finally(() => setLoading(false));
   }, []);
 
   // New signings awaiting the firm's internal review / work setup

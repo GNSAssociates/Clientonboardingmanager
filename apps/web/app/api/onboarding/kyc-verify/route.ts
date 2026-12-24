@@ -1,5 +1,5 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
 import { verifyIdDocument, isKycConfigured } from "@/lib/kyc-verify";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,8 @@ export const maxDuration = 60;
  * Returns the extracted ID fields plus name/DOB/expiry match flags.
  */
 export async function POST(req: NextRequest) {
-  if (!getSession()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
   if (!isKycConfigured()) {
     return NextResponse.json({ ok: false, error: "Set ANTHROPIC_API_KEY in the app .env to enable KYC." }, { status: 503 });
   }

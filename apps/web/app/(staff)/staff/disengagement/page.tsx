@@ -15,6 +15,7 @@
  * the file has to stand up years later.
  */
 
+import { loadJson, loadFailed } from '@/lib/load-json';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import {
@@ -75,10 +76,9 @@ export default function DisengagementPage() {
 
   const load = useCallback(() => {
     setLoading(true);
-    fetch('/api/onboarding/links/list')
-      .then((r) => r.json())
-      .then((d: LinkRow[]) => setRows(Array.isArray(d) ? d : []))
-      .catch(() => setRows([]))
+    loadJson<LinkRow[]>('/api/onboarding/links/list')
+      .then(setRows)
+      .catch(() => loadFailed('The client list'))
       .finally(() => setLoading(false));
   }, []);
   useEffect(() => { load(); }, [load]);

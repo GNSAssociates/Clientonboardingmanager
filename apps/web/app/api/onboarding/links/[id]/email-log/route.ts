@@ -1,3 +1,4 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, listEmailLogByToken } from "@gns/db";
 import { getSession } from "@/lib/auth/session";
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const db = getDb();
   const rows = await db.transaction((tx) => listEmailLogByToken(tx, params.id));

@@ -1,4 +1,5 @@
 'use client';
+import { loadJson, loadFailed } from '@/lib/load-json';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { RefreshCw, ShieldCheck, Filter, ArrowRight, AlertTriangle } from 'lucide-react';
@@ -40,10 +41,12 @@ export default function CompliancePage() {
     // Both halves of a client's compliance position: who they are, and what
     // their old accountant still owes. Clearance failing to load must not
     // blank the identity side, so they settle independently.
-    fetch('/api/onboarding/links/list').then((r) => r.json())
-      .then((d: LinkRow[]) => setRows(Array.isArray(d) ? d : [])).catch(() => setRows([])).finally(() => setLoading(false));
-    fetch('/api/clearance/list').then((r) => r.json())
-      .then((d: ClearanceRow[]) => setClearance(Array.isArray(d) ? d : [])).catch(() => setClearance([]));
+    loadJson<LinkRow[]>('/api/onboarding/links/list')
+      .then(setRows)
+      .catch(() => loadFailed('The client list')).finally(() => setLoading(false));
+    loadJson<ClearanceRow[]>('/api/clearance/list')
+      .then(setClearance)
+      .catch(() => loadFailed('The clearance list'));
   }, []);
 
   const clients = rows.filter((r) => r.status === 'accepted');

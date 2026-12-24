@@ -10,6 +10,7 @@
  * meeting and often does not have the last detail; the draft is real from the
  * first save, and "send" is a decision taken afterwards.
  */
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID, randomBytes } from "node:crypto";
 import { getDb, upsertDraftLink, getOnboardingLinkByToken, updateOnboardingLink } from "@gns/db";
@@ -23,6 +24,8 @@ export const runtime = "nodejs";
 export async function POST(req: NextRequest) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const body = (await req.json().catch(() => ({}))) as { intake?: IntakeForm; token?: string };
   const intake = body.intake;
@@ -47,6 +50,13 @@ export async function POST(req: NextRequest) {
     if (body.token) {
       const existing = await db.transaction((tx) => getOnboardingLinkByToken(tx, body.token!));
       if (!existing) return NextResponse.json({ error: "That draft no longer exists." }, { status: 404 });
+      // A letter that has gone out is a record of what was sent: never rewritten from here.
+      if (existing.status !== "draft") {
+        return NextResponse.json(
+          { error: "The engagement letter for this client has already been sent, so this form can no longer change it." },
+          { status: 409 },
+        );
+      }
 
       const meta = (existing.letterMeta ?? {}) as Record<string, unknown>;
       await db.transaction((tx) =>
@@ -119,6 +129,8 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const token = req.nextUrl.searchParams.get("token");
   if (!token) return NextResponse.json({ error: "No token" }, { status: 400 });

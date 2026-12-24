@@ -48,7 +48,9 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [quoteIdx, setQuoteIdx] = useState(0);
   const [quoteFade, setQuoteFade] = useState(true);
-  const [quotes] = useState(() => shuffled(QUOTES));
+  // Shuffled after the page loads: a random order made on the server never matches the browser's.
+  const [quotes, setQuotes] = useState(QUOTES);
+  useEffect(() => { setQuotes(shuffled(QUOTES)); }, []);
 
   // One place to sign in: the main site, which lands on the dashboard with all
   // three apps. The firms site (nginx also redirects) sends people there.

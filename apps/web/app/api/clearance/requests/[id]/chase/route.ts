@@ -1,3 +1,4 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 import { getDb, getClearanceRequestById, updateClearanceRequest, insertClearanceFollowup } from "@gns/db";
@@ -18,6 +19,8 @@ export async function POST(
 ) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const { caseId, entityId } = await req.json() as { caseId: string; entityId: string };
 

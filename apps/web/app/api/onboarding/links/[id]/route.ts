@@ -1,3 +1,4 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 import { getDb, getOnboardingLinkByToken, updateOnboardingLink } from "@gns/db";
@@ -20,6 +21,8 @@ export async function PATCH(
 ) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const body = await req.json().catch(() => ({})) as {
     stopClientChase?: boolean;
@@ -359,6 +362,8 @@ export async function DELETE(
 ) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   // Default is ARCHIVE. Permanent deletion is opt-in; whether it is allowed
   // depends on whether anything was actually signed — checked below, once the

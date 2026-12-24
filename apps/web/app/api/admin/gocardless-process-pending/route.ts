@@ -1,3 +1,4 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, listAllLinks, updateOnboardingLink } from "@gns/db";
 import { getSession } from "@/lib/auth/session";
@@ -16,6 +17,8 @@ export const maxDuration = 60;
 export async function POST() {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const db = getDb();
   const links = await db.transaction((tx) => listAllLinks(tx));

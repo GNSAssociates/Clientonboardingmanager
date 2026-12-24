@@ -1,7 +1,7 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getStatsByFirmSlug } from "@gns/db";
 import { getFirm } from "@/lib/firms";
-import { getSession } from "@/lib/auth/session";
 import { engagementServices, feeTotals } from "@/lib/fees";
 
 export async function GET(
@@ -9,7 +9,8 @@ export async function GET(
   { params }: { params: { slug: string } }
 ) {
   // Client names, emails and signing links: staff only.
-  if (!getSession()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
   try {
     const firm = getFirm(params.slug);
     const db = getDb();

@@ -14,6 +14,7 @@
  * letter goes, which is ours to send and says plainly that we have been
  * appointed. If the client signs later, the authority letter follows then.
  */
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getOnboardingLinkByToken, updateOnboardingLink, insertClearanceRequest } from "@gns/db";
 import { getSession } from "@/lib/auth/session";
@@ -32,6 +33,8 @@ export async function POST(
 ) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const token = params.id;
   const db = getDb();

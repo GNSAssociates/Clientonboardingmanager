@@ -100,24 +100,29 @@ export default function StaffManagementPage() {
   const handleToggleStatus = async (userId: string, currentStatus: string) => {
     const newStatus = currentStatus === 'active' ? 'disabled' : 'active';
     try {
-      await fetch('/api/auth/staff', {
+      const r = await fetch('/api/auth/staff', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId, status: newStatus }),
       });
+      const j = await r.json().catch(() => ({}));
+      setMsg(r.ok
+        ? { text: newStatus === 'active' ? 'Account enabled.' : 'Account disabled.', ok: true }
+        : { text: j.message || 'The account was not changed.', ok: false });
       load();
-    } catch {}
+    } catch { setMsg({ text: 'Network error. The account was not changed.', ok: false }); }
   };
 
   const handleDelete = async (userId: string, name: string) => {
     if (!confirm(`Are you sure you want to remove ${name}? This action cannot be undone.`)) return;
     try {
-      await fetch('/api/auth/staff', {
+      const r = await fetch('/api/auth/staff', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId }),
       });
-      setMsg({ text: 'Staff member removed.', ok: true });
+      const j = await r.json().catch(() => ({}));
+      setMsg(r.ok ? { text: 'Staff member removed.', ok: true } : { text: j.message || 'The staff member was not removed.', ok: false });
       load();
     } catch { setMsg({ text: 'Failed to remove.', ok: false }); }
   };

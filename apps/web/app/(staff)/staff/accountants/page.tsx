@@ -1,4 +1,5 @@
 'use client';
+import { loadJson, loadFailed } from '@/lib/load-json';
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { RefreshCw, UserSearch, Filter, Phone, Mail } from 'lucide-react';
@@ -32,10 +33,9 @@ export default function AccountantsPage() {
   const [notice, setNotice] = useState('');
 
   const load = useCallback(() => {
-    fetch('/api/onboarding/links/list')
-      .then((r) => r.json())
-      .then((data: LinkRow[]) => setRows(Array.isArray(data) ? data : []))
-      .catch(() => setRows([]))
+    loadJson<LinkRow[]>('/api/onboarding/links/list')
+      .then(setRows)
+      .catch(() => loadFailed('The accountants'))
       .finally(() => setLoading(false));
   }, []);
   useEffect(() => { load(); }, [load]);

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { FirmsShell } from "./_firms-shell";
 import { StaffNav } from "./_staff-nav";
+import { StaffSidebar } from "./_staff-sidebar";
 import { getSession } from "@/lib/auth/session";
 import { resolveModuleAccess } from "@/lib/auth/module-access";
 
@@ -27,7 +28,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
 
   return (
     <div className="flex min-h-screen bg-[#fdfcf9]">
-      <aside className="w-60 bg-white border-r border-gray-100 flex flex-col fixed h-full z-20">
+      <StaffSidebar>
         <div className="px-4 py-5 border-b border-gray-100">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 relative flex-shrink-0">
@@ -64,9 +65,9 @@ export default async function StaffLayout({ children }: { children: React.ReactN
             ← Back to Dashboard
           </Link>
         </div>
-      </aside>
+      </StaffSidebar>
 
-      <div className="flex-1 ml-60">
+      <div className="flex-1 min-w-0 pt-14 md:pt-0 md:ml-60">
         <main className="min-h-screen">{children}</main>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { eq, and, gt, sql } from "drizzle-orm";
+import { eq, and, gt, sql, isNull } from "drizzle-orm";
 import { getDb } from "../client";
 import { users } from "../schema/tenancy";
 import { userCredentials, authSessions, twoFactorCodes } from "../schema/auth";
@@ -97,6 +97,23 @@ export async function getUserRoles(userId: string): Promise<string[]> {
     .innerJoin(roles, eq(userRoles.roleId, roles.id))
     .where(eq(userRoles.userId, userId));
   return rows.map((r) => r.roleName);
+}
+
+/** Every account with its status and roles, for checking logins that are already signed in. */
+export async function listStaffStates(): Promise<Array<{ id: string; disabled: boolean; roles: string[] }>> {
+  const rows = await db()
+    .select({ id: users.id, status: users.status, roleName: roles.name })
+    .from(users)
+    .leftJoin(userRoles, eq(userRoles.userId, users.id))
+    .leftJoin(roles, eq(userRoles.roleId, roles.id))
+    .where(isNull(users.deletedAt));
+  const byId = new Map<string, { id: string; disabled: boolean; roles: string[] }>();
+  for (const r of rows) {
+    const u = byId.get(r.id) ?? { id: r.id, disabled: r.status === "disabled", roles: [] };
+    if (r.roleName && !u.roles.includes(r.roleName)) u.roles.push(r.roleName);
+    byId.set(r.id, u);
+  }
+  return [...byId.values()];
 }
 
 export async function getUserEntityIds(userId: string): Promise<string[]> {

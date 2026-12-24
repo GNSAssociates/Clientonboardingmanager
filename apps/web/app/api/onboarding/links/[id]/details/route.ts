@@ -1,3 +1,4 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getOnboardingLinkByToken, getDocumentSubmissions, listClearanceRequestsByLinkToken } from "@gns/db";
 import { DOCUMENT_TYPES, REQUIRED_DOC_IDS } from "@/lib/document-types";
@@ -13,6 +14,8 @@ export async function GET(
 ) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const db = getDb();
   const link = await db.transaction((tx) => getOnboardingLinkByToken(tx, params.id));

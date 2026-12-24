@@ -9,6 +9,7 @@
  *
  * Staff only. These rows carry client names, periods and free-text notes.
  */
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getOnboardingLinkByToken } from "@gns/db";
 import { getSession } from "@/lib/auth/session";
@@ -21,6 +22,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest, { params }: { params: { token: string } }) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const token = params.token;
   try {

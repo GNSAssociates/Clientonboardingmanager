@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { dispatchDueScheduledSends } from "@/lib/scheduled-send";
 
 export const dynamic = "force-dynamic";
@@ -17,9 +17,9 @@ async function run(req: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
   const key = req.nextUrl.searchParams.get("key");
   const isCron = !!cronSecret && (authHeader === `Bearer ${cronSecret}` || key === cronSecret);
-  const session = getSession();
-  if (!isCron && !session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isCron) {
+    const refused = await refuseUnlessOnboardingStaff();
+    if (refused) return refused;
   }
   const result = await dispatchDueScheduledSends();
   return NextResponse.json(result);

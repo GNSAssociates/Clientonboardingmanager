@@ -1,14 +1,15 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextResponse } from "next/server";
 import { getDb, getAllFirmsStats } from "@gns/db";
 import { FIRMS } from "@/lib/firms";
-import { getSession } from "@/lib/auth/session";
 import { engagementServices, feeTotals } from "@/lib/fees";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   // Client names, emails and signing links: staff only.
-  if (!getSession()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
   try {
     const db = getDb();
     const stats = await db.transaction((tx) => getAllFirmsStats(tx, (l) => feeTotals(engagementServices(l.services, l.letterMeta)).monthly));

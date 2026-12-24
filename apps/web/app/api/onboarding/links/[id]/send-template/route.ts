@@ -1,3 +1,4 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getOnboardingLinkByToken } from "@gns/db";
 import { getSession } from "@/lib/auth/session";
@@ -17,6 +18,8 @@ export const runtime = "nodejs";
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const body = await req.json().catch(() => ({})) as { key?: string; to?: string; toName?: string };
   if (!body.key) return NextResponse.json({ error: "key is required" }, { status: 400 });

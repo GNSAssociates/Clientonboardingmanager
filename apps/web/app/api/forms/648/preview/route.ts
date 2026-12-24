@@ -1,6 +1,6 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getFirm } from "@/lib/firms";
-import { getSession } from "@/lib/auth/session";
 import { FIRMS_WITH_648, read648Taxes } from "@/lib/form-648-shared";
 
 export const dynamic = "force-dynamic";
@@ -14,9 +14,8 @@ export const dynamic = "force-dynamic";
  * mistaken for — or sent to HMRC as — a real authorisation.
  */
 export async function POST(req: NextRequest) {
-  if (!getSession()) {
-    return NextResponse.json({ error: "Staff sign-in required." }, { status: 401 });
-  }
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const body = (await req.json().catch(() => ({}))) as {
     firmSlug?: string;

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { refreshStaffState } from "@/lib/auth/staff-state";
 import { getSession } from "@/lib/auth/session";
 import { can } from "@gns/core";
 import {
@@ -82,6 +83,7 @@ export async function PATCH(req: NextRequest) {
       await deleteUserSessions(userId);
     }
 
+    await refreshStaffState();
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error("Update staff error:", e);
@@ -104,6 +106,7 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ message: "You cannot delete your own account." }, { status: 400 });
     }
     await deleteUser(userId);
+    await refreshStaffState();
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error("Delete staff error:", e);

@@ -1,4 +1,5 @@
 'use client';
+import { loadJson, loadFailed } from '@/lib/load-json';
 import { useState, useEffect, useCallback } from 'react';
 import { RefreshCw, FileText, Filter, Eye, Download, FileSignature, FileJson } from 'lucide-react';
 import { ClientMenu } from '../_client-menu';
@@ -39,10 +40,9 @@ export default function LettersPage() {
   const [notice, setNotice] = useState('');
 
   const load = useCallback(() => {
-    fetch('/api/onboarding/links/list')
-      .then((r) => r.json())
-      .then((data: LinkRow[]) => setRows(Array.isArray(data) ? data : []))
-      .catch(() => setRows([]))
+    loadJson<LinkRow[]>('/api/onboarding/links/list')
+      .then(setRows)
+      .catch(() => loadFailed('The letters'))
       .finally(() => setLoading(false));
   }, []);
   useEffect(() => { load(); }, [load]);

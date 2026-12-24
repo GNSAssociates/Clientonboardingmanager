@@ -12,6 +12,7 @@
  * The closure is written last, carrying what actually happened to the mandate
  * and the email, so the record never claims more than was done.
  */
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getOnboardingLinkByToken, updateOnboardingLink } from "@gns/db";
 import { getSession } from "@/lib/auth/session";
@@ -34,6 +35,8 @@ const ukDate = (iso: string) =>
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const token = params.id;
   const db = getDb();

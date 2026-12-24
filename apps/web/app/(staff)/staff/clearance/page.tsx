@@ -1,4 +1,5 @@
 'use client';
+import { loadJson, loadFailed } from '@/lib/load-json';
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
@@ -59,10 +60,9 @@ export default function ClearanceOverviewPage() {
 
   // Reusable, so a newly raised request shows up without reloading the page.
   const load = useCallback(() => {
-    fetch('/api/clearance/list')
-      .then(r => r.json())
-      .then((data: ClearanceRow[]) => setRows(data))
-      .catch(() => setRows([]))
+    loadJson<ClearanceRow[]>('/api/clearance/list')
+      .then(setRows)
+      .catch(() => loadFailed('The clearance list'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -101,7 +101,7 @@ export default function ClearanceOverviewPage() {
     <div className="max-w-7xl mx-auto px-4 py-5 space-y-4">
 
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <Link href="/staff/dashboard" className="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-500 hover:text-gray-800 transition-colors mb-2">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
@@ -138,7 +138,7 @@ export default function ClearanceOverviewPage() {
       </div>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { label: 'Total', value: rows.length, color: 'text-gray-900', bg: 'bg-gray-50' },
           { label: 'Awaiting Response', value: awaiting, color: 'text-blue-700', bg: 'bg-blue-50' },
@@ -155,12 +155,12 @@ export default function ClearanceOverviewPage() {
       {/* Filters row */}
       <div className="flex items-center gap-4 flex-wrap">
         {/* Status tabs */}
-        <div className="flex gap-1 border border-gray-200 rounded-xl p-1 bg-white">
+        <div className="flex gap-1 border border-gray-200 rounded-xl p-1 bg-white max-w-full overflow-x-auto">
           {tabs.map(t => (
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all ${
+              className={`flex-shrink-0 px-4 py-1.5 rounded-lg text-sm font-medium transition-all ${
                 tab === t.key
                   ? 'bg-gray-900 text-white'
                   : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'

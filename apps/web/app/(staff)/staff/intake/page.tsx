@@ -14,6 +14,7 @@
  * opens already filled in.
  */
 
+import { loadJson } from '@/lib/load-json';
 import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -51,15 +52,15 @@ function IntakeInner() {
   const [loading, setLoading] = useState(Boolean(existingToken));
   const [busy, setBusy] = useState<null | 'save' | 'send' | 'wizard'>(null);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [notLoaded, setNotLoaded] = useState(false);
 
   // Resume a part-filled form rather than starting a second record for the
   // same client.
   useEffect(() => {
     if (!existingToken) return;
-    fetch(`/api/onboarding/intake?token=${existingToken}`)
-      .then((r) => r.json())
+    loadJson<{ intake: IntakeForm | null }>(`/api/onboarding/intake?token=${existingToken}`)
       .then((j) => { if (j.intake) setF({ ...EMPTY_INTAKE, ...j.intake }); })
-      .catch(() => undefined)
+      .catch(() => setNotLoaded(true))
       .finally(() => setLoading(false));
   }, [existingToken]);
 
@@ -130,6 +131,16 @@ function IntakeInner() {
 
   if (loading) {
     return <div className="flex items-center justify-center py-20"><RefreshCw size={22} className="animate-spin text-purple-500" /></div>;
+  }
+  // Never offer a blank form in place of one that exists: saving it would wipe the real one.
+  if (notLoaded) {
+    return (
+      <div className="max-w-md mx-auto py-20 text-center">
+        <p className="font-semibold text-gray-900">This form could not be loaded.</p>
+        <p className="text-sm text-gray-500 mt-1">Nothing has been changed. Please try again.</p>
+        <button onClick={() => window.location.reload()} className="mt-4 px-4 py-2 rounded-xl text-sm font-semibold border border-gray-300 text-gray-700 hover:border-gray-500">Try again</button>
+      </div>
+    );
   }
 
   return (

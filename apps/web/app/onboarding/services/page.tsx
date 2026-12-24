@@ -1,4 +1,5 @@
 'use client';
+import { showNotice } from '@/lib/notice';
 import { useState, Suspense, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight, Loader2, ChevronDown, ChevronUp, Plus, Trash2, Check, Search, AlertTriangle, Building2, CheckCircle2, FileText } from 'lucide-react';
@@ -520,8 +521,8 @@ function ServicesPageInner() {
         if (res.ok) {
           const data = await res.json() as { items: Array<{ companyNumber: string; name: string; status: string; address: string }> };
           setChSearchResults(data.items || []);
-        }
-      } catch { /* ignore */ }
+        } else if (res.status !== 401) showNotice('Companies House search is not answering. Try again, or type the company number.');
+      } catch { showNotice('Companies House search is not answering. Try again, or type the company number.'); }
       setChSearchLoading(false);
     }, 400);
     return () => { if (chSearchTimer.current) clearTimeout(chSearchTimer.current); };
@@ -981,7 +982,7 @@ function ServicesPageInner() {
 
         {/* Client type + Payment method + Annex A toggles — MOVED BEFORE company details */}
         <div className="gns-reveal mb-8 p-5 bg-white border border-gray-200 rounded-xl space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-sm font-semibold text-gray-700">Client Type</p>
               <p className="text-xs text-gray-500">Determines required fields and available services</p>
@@ -1223,7 +1224,7 @@ function ServicesPageInner() {
                         });
                         if (!res.ok) {
                           const e = await res.json().catch(() => ({}));
-                          alert(e.error || 'Could not build the preview.');
+                          showNotice(e.error || 'The preview could not be built.');
                           return;
                         }
                         /* Opened as a blob rather than a link because the

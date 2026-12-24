@@ -1,4 +1,5 @@
 'use client';
+import { loadJson, loadFailed } from '@/lib/load-json';
 import { useState, useEffect, useCallback } from 'react';
 import OutstandingHandovers from './OutstandingHandovers';
 import Link from 'next/link';
@@ -64,9 +65,9 @@ export default function MasterDashboard() {
 
   const load = useCallback(() => {
     setLoading(true);
-    fetch('/api/onboarding/firms')
-      .then((r) => r.json())
+    loadJson<DashboardData>('/api/onboarding/firms')
       .then(setData)
+      .catch(() => loadFailed('The figures'))
       .finally(() => setLoading(false));
   }, []);
 

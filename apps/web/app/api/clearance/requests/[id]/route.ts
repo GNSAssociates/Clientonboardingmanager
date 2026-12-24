@@ -1,3 +1,4 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getClearanceRequestById, updateClearanceRequest } from "@gns/db";
 import { getSession } from "@/lib/auth/session";
@@ -10,6 +11,8 @@ export async function GET(
 ) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const db = getDb();
   const request = await db.transaction((tx) => getClearanceRequestById(tx, params.id));
@@ -24,6 +27,8 @@ export async function PATCH(
 ) {
   const session = getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const body = await req.json() as {
     prevFirmName?: string;

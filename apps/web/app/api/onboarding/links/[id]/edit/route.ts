@@ -1,6 +1,6 @@
+import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getOnboardingLinkByToken } from "@gns/db";
-import { getSession } from "@/lib/auth/session";
 import { engagementEditState, editRefusalMessage } from "@/lib/engagement-edit-gate";
 import type { LetterService } from "@/lib/letter-html";
 
@@ -21,7 +21,8 @@ export const dynamic = "force-dynamic";
  * and letterMeta carries everything else.
  */
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
-  if (!getSession()) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const refused = await refuseUnlessOnboardingStaff();
+  if (refused) return refused;
 
   const db = getDb();
   const link = await db.transaction((tx) => getOnboardingLinkByToken(tx, params.id));
