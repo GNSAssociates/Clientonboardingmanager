@@ -10,7 +10,7 @@
  *   - the signed copy (this HTML + e-signature audit certificate appended)
  */
 import type { FirmConfig } from './firms';
-import { whoDoesTheWork, howWeLookAfterYourData, identityChecks, type Clause } from './letter-clauses';
+import { whoDoesTheWork, howWeLookAfterYourData, identityChecks, type Clause, type DataTerms } from './letter-clauses';
 import { adviceFeeLines, adviceTotal, adviceTitle, adviceIntroHtml, advicePaymentText, adviceBasisHtml, adviceScheduleHtml, adviceAcceptanceText } from './letter-advice';
 import { GNS_LOGO_DATA_URI, GNS_SIGNATURE_DATA_URI } from './brand-assets';
 import { SG_SIGNATURE_DATA_URI } from './sg-signature';
@@ -90,6 +90,8 @@ export interface LetterData {
   clientType?: string; // 'limited' | 'llp' | 'sole_trader' | 'btl' | 'partnership' | 'individual'
   clientName?: string; // client / business / trading name (for non-company types)
   utr?: string; // Unique Taxpayer Reference (self-assessment / non-company clients)
+  /** Data protection wording fixed when the letter was issued (lib/letter-clauses.ts). */
+  dataTerms?: DataTerms;
   /** The individual packages behind the software subscription line. */
   softwareItems?: SoftwareItem[];
   /** Staff-editable text blocks (/staff/templates) — raw {variable} text as
@@ -381,7 +383,7 @@ export function buildLetterHtml(d: LetterData): string {
 
   const tobOpts = { firmName: f.name, firmLegalName: f.legalName, firmAddress: `${f.address}, ${f.city} ${f.postcode}`, regBody, firmEmail: f.email };
   const termsHtml = buildTermsOfBusinessHtml(tobOpts);
-  const privacyHtml = buildPrivacyNoticeHtml({ ...tobOpts, companyNumber: f.companyNumber });
+  const privacyHtml = buildPrivacyNoticeHtml({ ...tobOpts, companyNumber: f.companyNumber, dataTerms: d.dataTerms });
 
   const chBox = d.ch && d.ch.number ? `
   <div class="chbox">
@@ -794,7 +796,7 @@ export function buildLetterHtml(d: LetterData): string {
   <p>This includes, but is not limited to, purposes such as updating and enhancing our client records, analysis for management purposes and statutory returns.</p>
   <p>In regard to our professional obligations we are a member firm of the ${esc(regBody)}. Under the ethical and regulatory rules of ${esc(regBody)}, we are required to allow access to client files and records for the purpose of maintaining our membership of this body.</p>
   <p>Further details on the processing of data are contained in our privacy notice, which should be read alongside these terms and conditions.</p>
-  ${clauseHtml(howWeLookAfterYourData(f), 'h3')}
+  ${clauseHtml(howWeLookAfterYourData(f, d.dataTerms), 'h3')}
   <h3>Requirements of the Data Protection Act (DPA) 2018 and the General Data Protection Regulation (GDPR)</h3>
   <p>The DPA 2018 and GDPR set out a number of requirements in relation to the processing of personal data.</p>
   <p>Here at ${esc(f.name)}, we take your privacy and the privacy of the information we process seriously. We will only use your personal information and the personal information you give us access to under this contract to administer your account and to provide the services you have requested from us. Bank details provided for the Direct Debit mandate are used solely for that purpose and are transmitted securely to our payment provider.</p>

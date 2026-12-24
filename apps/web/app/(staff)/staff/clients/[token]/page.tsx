@@ -16,6 +16,7 @@ interface EmailLogRow {
 
 const TEMPLATE_LABELS: Record<string, string> = {
   client_engagement: 'Engagement letter',
+  client_engagement_renewal: 'Updated engagement letter',
   client_proposal: 'Proposal',
   client_details_request: 'Previous accountant details request',
   client_welcome: 'Welcome (signed)',
@@ -859,7 +860,7 @@ export default function ClientDetailPage() {
   const isManualPayment = d.paymentMethod === 'manual';
   const hasPrev = Boolean(d.previousAccountant.firmName);
   const clearanceSent = (emailLog ?? []).some((e) => e.templateKey === 'prev_clearance_request' && e.success);
-  const engagementSent = !isDetailsOnly && (emailLog ?? []).some((e) => (e.templateKey === 'client_engagement' || e.templateKey === 'client_proposal') && e.success);
+  const engagementSent = !isDetailsOnly && (emailLog ?? []).some((e) => (e.templateKey === 'client_engagement' || e.templateKey === 'client_engagement_renewal' || e.templateKey === 'client_proposal') && e.success);
 
   const PILL = {
     green: 'bg-green-50 text-green-700 border-green-200',

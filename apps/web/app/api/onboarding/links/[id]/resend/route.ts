@@ -70,7 +70,7 @@ export async function POST(
     const engagementUrl = `${appUrl}/onboarding/engage/${link.token}`;
     const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
     const expiryStr = new Date(link.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-    const meta = (link.letterMeta ?? {}) as { sendMode?: string };
+    const meta = (link.letterMeta ?? {}) as { sendMode?: string; renewal?: boolean };
     const sendMode = meta.sendMode ?? "engagement";
     const resendCount = (parseInt(link.resendCount) || 0) + 1;
 
@@ -78,6 +78,7 @@ export async function POST(
     const templateKey =
       sendMode === "details_only" ? "client_details_request"
       : sendMode === "proposal" || sendMode === "proposal_only" ? "client_proposal"
+      : meta.renewal ? "client_engagement_renewal"
       : "client_engagement";
 
     let emailSent = false;

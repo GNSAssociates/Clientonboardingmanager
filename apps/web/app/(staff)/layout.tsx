@@ -3,6 +3,7 @@ import Image from "next/image";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { FirmsShell } from "./_firms-shell";
+import { HubShell } from "./_hub-shell";
 import { StaffNav } from "./_staff-nav";
 import { StaffSidebar } from "./_staff-sidebar";
 import { getSession } from "@/lib/auth/session";
@@ -19,6 +20,11 @@ export default async function StaffLayout({ children }: { children: React.ReactN
     // Decided here on the server: a non-partner gets no page content at all, not
     // just a hidden one (the page would otherwise still render server-side).
     return <FirmsShell name={session.displayName} partner={partner}>{partner ? children : null}</FirmsShell>;
+  }
+  // engagementhub.practiceagents.co.uk is the partners' Engagement Hub only, on the same terms.
+  if (host.startsWith("engagementhub.")) {
+    const partner = session.isAdmin || session.roles.some((r) => r === "Partner" || r === "Admin");
+    return <HubShell name={session.displayName}>{partner ? children : <p className="max-w-xl mx-auto px-5 py-16 text-center text-gray-700">The Engagement Hub is open to partners only.</p>}</HubShell>;
   }
   // Onboarding access is governed by the Partner permissions panel (with a safe
   // fallback to role rules). Anyone without it is sent to the Invoice Summarizer,

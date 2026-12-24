@@ -55,7 +55,7 @@ export default function LoginPage() {
   // One place to sign in: the main site, which lands on the dashboard with all
   // three apps. The firms site (nginx also redirects) sends people there.
   useEffect(() => {
-    if (location.hostname.startsWith('firms.')) location.replace('https://practiceagents.co.uk/login');
+    if (/^(firms|engagementhub)\./.test(location.hostname)) location.replace('https://practiceagents.co.uk/login');
   }, []);
 
   useEffect(() => {

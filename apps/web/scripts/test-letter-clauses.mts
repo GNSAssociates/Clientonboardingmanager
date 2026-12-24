@@ -114,6 +114,25 @@ const base: LetterData = {
   check("PDF builds", doc.getPageCount() > 0);
 }
 
+// --- 7. New letters (from 24 Dec 2026) carry the current wording; earlier ones keep theirs exactly.
+{
+  const { readDataTerms } = await import("../lib/letter-clauses");
+  const signed = { v: 2 as const, idtaSignedOn: "2026-12-30" }, unsigned = { v: 2 as const };
+  const old = buildLetterHtml(base), now = buildLetterHtml({ ...base, dataTerms: signed }), notYet = buildLetterHtml({ ...base, dataTerms: unsigned });
+  const twice = (h: string, t: string) => h.split(t).length - 1 === 2; // the letter's data clause and the privacy notice
+  check("old letter unchanged: no new sentences", !/has not made regulations|within 30 days and tell/.test(old));
+  check("Nepal not approved by regulations, said in both places", twice(now, "has not made regulations approving transfers of personal data to Nepal"));
+  check("signed agreement named with its date, both places", twice(now, "signed with that company on 30 December 2026"));
+  check("complaint to us, 30 days, both places", twice(now, "acknowledge your complaint within 30 days"));
+  check("unsigned: never claims it is signed or in place", !/which we signed|including the International Data Transfer Agreement/.test(notYet) && twice(notYet, "We are putting in place the International Data Transfer Agreement"));
+  check("recorded ICO number printed for Galaxy", buildLetterHtml({ ...base, firm: FIRMS.galaxy!, dataTerms: { ...signed, icoNumber: "ZZ1" } }).includes("under number ZZ1"));
+  check("stored terms read back; none on an old letter", readDataTerms({ dataTerms: signed })?.idtaSignedOn === "2026-12-30" && readDataTerms({}) === undefined && readDataTerms(null) === undefined);
+  const { buildEngagementPdf } = await import("../lib/engagement-pdf");
+  const { buildEngagementDocx } = await import("../lib/engagement-docx");
+  const [a, b, d] = await Promise.all([buildEngagementPdf(base), buildEngagementPdf({ ...base, dataTerms: signed }), buildEngagementDocx({ ...base, dataTerms: signed })]);
+  check("PDF and Word build with the new wording", b.length > a.length && d.length > 0);
+}
+
 console.log(`\n${pass} passed, ${failures.length} failed`);
 if (failures.length) {
   failures.forEach((f) => console.log("  FAIL  " + f));

@@ -1,3 +1,4 @@
+import { readDataTerms } from "@/lib/letter-clauses";
 import { NextRequest, NextResponse } from "next/server";
 import { PDFDocument } from "pdf-lib";
 import { getDb, getOnboardingLinkByToken } from "@gns/db";
@@ -67,6 +68,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     workDescription: meta.workDescription as string | undefined,
     adviceMode: (meta.adviceMode) === true,
     adviceSummary: meta.adviceSummary as string | undefined,
+    dataTerms: readDataTerms(meta),
     clientType: meta.clientType as string | undefined,
     clientName: meta.clientName as string | undefined,
     utr: meta.utr as string | undefined,

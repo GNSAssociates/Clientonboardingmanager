@@ -44,6 +44,7 @@ export async function dispatchDueScheduledSends(): Promise<{ due: number; sent: 
       const templateKey =
         mode === "details_only" ? "client_details_request"
         : mode === "proposal" || mode === "proposal_only" ? "client_proposal"
+        : meta.renewal ? "client_engagement_renewal"
         : "client_engagement";
       const engagementUrl = `${appUrl}/onboarding/engage/${row.token}`;
       const expiryStr = row.expires_at

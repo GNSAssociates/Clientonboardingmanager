@@ -126,7 +126,7 @@ export async function buildEngagementDocx(input: LetterData): Promise<Buffer> {
   const schedulesHtml = buildSchedulesHtml({ serviceIds: monthlyIds, hasOneoff: oneoff.length > 0 || customFees.length > 0, firmName: f.name, regBody: f.regBody });
   const tobOpts = { firmName: f.name, firmLegalName: f.legalName, firmAddress: `${f.address}, ${f.city} ${f.postcode}`, regBody, firmEmail: f.email };
   const termsHtml = buildTermsOfBusinessHtml(tobOpts);
-  const privacyHtml = buildPrivacyNoticeHtml({ ...tobOpts, companyNumber: f.companyNumber });
+  const privacyHtml = buildPrivacyNoticeHtml({ ...tobOpts, companyNumber: f.companyNumber, dataTerms: d.dataTerms });
 
   const body: Paragraph[] = [];
   /* One-off advice letter (lib/letter-advice.ts): one fee table, the

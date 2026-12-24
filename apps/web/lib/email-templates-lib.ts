@@ -58,6 +58,19 @@ export const EMAIL_TEMPLATES: TemplateDef[] = [
        <p><strong>This link expires on {expiresAt}.</strong> If you have any questions before signing, please contact us at {firmEmail} or call {firmPhone}.</p>`,
   },
   {
+    key: 'client_engagement_renewal',
+    name: 'Updated engagement letter — to existing client',
+    audience: 'Client',
+    description: 'Sent from the Engagement Hub when an existing client is asked to sign an updated letter.',
+    ctaLabel: 'Review & Sign Engagement Letter',
+    defaultSubject: 'Your updated engagement letter — {companyName} & {firmLegalName}',
+    defaultBody:
+      `<p>Dear {directorName},</p>
+       <p>Thank you for being a client of {firmLegalName}. We are updating the engagement letters of all our clients, and the new letter for {companyName} is ready for you to read and sign.</p>
+       <p>It sets out the services we provide, our fees, and how we look after your information, including the work carried out for us in Nepal. Once signed, it replaces any earlier letter.</p>
+       <p><strong>This link expires on {expiresAt}.</strong> If anything does not look right, please tell us before signing at {firmEmail} or on {firmPhone}.</p>`,
+  },
+  {
     key: 'client_proposal',
     name: 'Proposal — to client',
     audience: 'Client',

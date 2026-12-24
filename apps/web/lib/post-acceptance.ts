@@ -23,6 +23,7 @@ import { sendMail } from "./mailer";
 import { sendTemplatedMail } from "./send-templated-mail";
 import { buildClearancePdf, clearancePdfFilename } from "./clearance-pdf";
 import { buildAuthorityLetterPdf, authorityLetterFilename } from "./authority-letter-pdf";
+import { readDataTerms } from "./letter-clauses";
 import { buildFirmNewClientEmail } from "./email-constants";
 import { archiveToClientFolder } from "./storage";
 import type { LetterService, CustomFee, ScopeRow, ChDetails } from "./letter-html";
@@ -187,6 +188,7 @@ export async function runPostAcceptanceEffects(ctx: PostAcceptanceContext): Prom
         workDescription: meta.workDescription,
         adviceMode: (meta.adviceMode) === true,
         adviceSummary: meta.adviceSummary,
+        dataTerms: readDataTerms(link.letterMeta),
         clientType: meta.clientType, clientName: meta.clientName, utr: meta.utr, softwareItems: meta.softwareItems,
         dateStr: new Date(link.sentAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }),
         // Signed-copy fields: the client's executed signature, timestamp and IP.

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { getFirm } from "@/lib/firms";
 import { buildLetterHtml, type LetterService, type CustomFee, type ScopeRow, type ChDetails } from "@/lib/letter-html";
+import { currentDataTerms } from "@/lib/data-transfer";
 import { loadEngagementLetterOverrides } from "@/lib/template-overrides.server";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +60,7 @@ export async function POST(req: NextRequest) {
     clientType: body.clientType,
     clientName: body.clientName,
     utr: body.utr,
+    dataTerms: await currentDataTerms(firm.slug),
   });
 
   return new NextResponse(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });

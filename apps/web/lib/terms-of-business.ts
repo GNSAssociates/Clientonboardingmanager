@@ -1,4 +1,4 @@
-import { otherPracticesText } from './letter-clauses';
+import { complaintText, otherPracticesText, transferSafeguardText, type DataTerms } from './letter-clauses';
 /**
  * Terms of Business for engagement letters.
  *
@@ -142,7 +142,8 @@ export function buildTermsOfBusinessHtml(opts: {
  * transfer the personal data we collect about you outside of the UK" — was
  * untrue, and was printed on every signed engagement letter.
  *
- * Deliberately does NOT name a transfer mechanism. The IDTA / Standard
+ * The text here does NOT name a transfer mechanism; lib/letter-clauses.ts adds it
+ * from the signing date recorded in the Engagement Hub. When this was written the IDTA / Standard
  * Contractual Clauses for this arrangement have not been executed yet, and
  * replacing a false statement with a different false statement would be worse
  * than leaving the original. Once those are signed, add a sentence here naming
@@ -166,8 +167,10 @@ export function buildPrivacyNoticeHtml(opts: {
   regBody: string;
   firmEmail: string;
   companyNumber?: string;
+  /** Absent on letters issued before 24 Dec 2026, which keep their wording. */
+  dataTerms?: DataTerms;
 }): string {
-  const { firmLegalName, firmAddress, regBody, firmEmail } = opts;
+  const { firmLegalName, firmAddress, regBody, firmEmail, dataTerms } = opts;
 
   return `
   <hr class="divider">
@@ -219,7 +222,8 @@ export function buildPrivacyNoticeHtml(opts: {
 
   <h3>Transferring personal data outside the United Kingdom (UK)</h3>
   <p>Some of the work we carry out for you is performed outside the UK. Our operations team at ${esc(OVERSEAS_PROCESSOR.name)} in ${esc(OVERSEAS_PROCESSOR.location)} — a separate company that works solely on our instructions and for no other purpose — accesses our systems remotely in order to process client records.</p>
-  <p>${esc(firmLegalName)} remains the data controller and remains responsible to you, and to the Information Commissioner's Office, for all processing carried out on our behalf. Personnel there work under written confidentiality and data protection obligations, access our systems only over an encrypted VPN connection secured by multi-factor authentication, and may process your personal data only in accordance with our instructions. Each practice's records are kept separate, so staff see only the information they need for the work they are doing.</p>
+  <p>${esc(firmLegalName)} remains the data controller and remains responsible to you, and to the Information Commissioner's Office, for all processing carried out on our behalf. Personnel there work under written confidentiality and data protection obligations, access our systems only over an encrypted VPN connection secured by multi-factor authentication, and may process your personal data only in accordance with our instructions. Each practice's records are kept separate, so staff see only the information they need for the work they are doing.</p>${dataTerms ? `
+  <p>${esc(transferSafeguardText(dataTerms, firmEmail))}</p>` : ''}
   <p>We may also use service providers located outside the UK, for example for cloud hosting and software services. Where we transfer personal data outside the UK we take steps to ensure it continues to be protected to UK standards. You may ask us at any time for details of the countries concerned and the safeguards that apply, by contacting us at ${esc(firmEmail)}.</p>
 
   <h3>Data security</h3>
@@ -246,6 +250,7 @@ export function buildPrivacyNoticeHtml(opts: {
 
   <h3>Contact us</h3>
   <p>If you have any questions regarding this notice or if you would like to speak to us about the manner in which we process your personal data, please email us at ${esc(firmEmail)}.</p>
+  ${dataTerms ? `<p>${esc(complaintText(firmEmail))}</p>` : ''}
   <p>You also have the right to make a complaint to the Information Commissioner's Office (ICO), the UK supervisory authority for data protection issues, at any time. The ICO can be contacted at <strong>https://ico.org.uk/global/contact-us/</strong> or by telephone on <strong>0303 123 1113</strong>.</p>
 `;
 }

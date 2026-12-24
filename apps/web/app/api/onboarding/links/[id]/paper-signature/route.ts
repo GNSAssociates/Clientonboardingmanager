@@ -18,6 +18,7 @@ import { getDb, getOnboardingLinkByToken, updateOnboardingLink } from "@gns/db";
 import { getSession } from "@/lib/auth/session";
 import { getFirm } from "@/lib/firms";
 import { buildLetterHtml, buildPaperSignedHtml, type LetterService, type CustomFee, type ScopeRow, type ChDetails } from "@/lib/letter-html";
+import { readDataTerms } from "@/lib/letter-clauses";
 import { loadEngagementLetterOverrides } from "@/lib/template-overrides.server";
 import { verifyDirectDebit } from "@/lib/gocardless";
 import { runPostAcceptanceEffects, type PostAcceptanceContext } from "@/lib/post-acceptance";
@@ -132,6 +133,7 @@ export async function POST(
       workDescription: meta.workDescription,
       adviceMode: (meta.adviceMode) === true,
       adviceSummary: meta.adviceSummary,
+      dataTerms: readDataTerms(link.letterMeta),
       clientType: meta.clientType,
       clientName: meta.clientName,
       utr: meta.utr,

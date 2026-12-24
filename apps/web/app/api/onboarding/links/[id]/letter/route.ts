@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, getOnboardingLinkByToken, updateOnboardingLink } from "@gns/db";
 import { getFirm } from "@/lib/firms";
 import { buildLetterHtml, type LetterService, type CustomFee, type ScopeRow, type ChDetails } from "@/lib/letter-html";
+import { readDataTerms } from "@/lib/letter-clauses";
 import { loadEngagementLetterOverrides } from "@/lib/template-overrides.server";
 import { resolve648 } from "@/lib/form-648-shared";
 
@@ -84,6 +85,7 @@ export async function GET(
         workDescription: m.workDescription as string | undefined,
         adviceMode: (m.adviceMode) === true,
         adviceSummary: m.adviceSummary as string | undefined,
+        dataTerms: readDataTerms(m),
         // Specimen preview of an unsigned engagement: current settings.
         form648: (() => { const r = resolve648({ letterMeta: m, signed: false }); return r.included ? { taxes: r.taxes } : null; })(),
         clientType: m.clientType as string | undefined,
@@ -125,6 +127,7 @@ export async function GET(
       ch: meta.ch ?? null,
       dateStr: new Date(link.sentAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }),
       appUrl: process.env.NEXT_PUBLIC_APP_URL,
+      dataTerms: readDataTerms(link.letterMeta),
     });
   }
 
@@ -180,6 +183,7 @@ export async function GET(
         workDescription: m.workDescription as string | undefined,
         adviceMode: (m.adviceMode) === true,
         adviceSummary: m.adviceSummary as string | undefined,
+        dataTerms: readDataTerms(m),
         /* No 64-8 in the Word export: HMRC's form is a PDF and cannot be
            carried by a .docx. This is an unsigned staff working copy (the
            route refuses .docx for signed letters), so nothing is lost — the
@@ -273,6 +277,7 @@ export async function GET(
         workDescription: m.workDescription as string | undefined,
         adviceMode: (m.adviceMode) === true,
         adviceSummary: m.adviceSummary as string | undefined,
+        dataTerms: readDataTerms(m),
         /* Signed copies render from the snapshot taken when the client signed,
            so nothing changed since can alter what they authorised. */
         form648: (() => { const r = resolve648({ letterMeta: m, acceptanceData: acc, signed: wantSigned }); return r.included ? { taxes: r.taxes } : null; })(),

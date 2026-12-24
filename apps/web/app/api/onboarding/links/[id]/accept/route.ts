@@ -7,6 +7,7 @@ import {
 } from "@gns/db";
 import { getFirm } from "@/lib/firms";
 import { buildLetterHtml, buildSignedHtml, type LetterService, type CustomFee, type ScopeRow, type ChDetails } from "@/lib/letter-html";
+import { readDataTerms } from "@/lib/letter-clauses";
 import { loadEngagementLetterOverrides } from "@/lib/template-overrides.server";
 import { verifyDirectDebit } from "@/lib/gocardless";
 import { clientIp, engageCookieName, readEngageSession } from "@/lib/engage-session";
@@ -260,6 +261,7 @@ export async function POST(
         workDescription: meta.workDescription,
         adviceMode: (meta.adviceMode) === true,
         adviceSummary: meta.adviceSummary,
+        dataTerms: readDataTerms(link.letterMeta),
         clientType: meta.clientType,
         clientName: meta.clientName,
         softwareItems: meta.softwareItems,

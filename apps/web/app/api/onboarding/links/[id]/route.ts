@@ -7,6 +7,7 @@ import { getSession } from "@/lib/auth/session";
 import { getFirm } from "@/lib/firms";
 import { tidyName } from "@/lib/format";
 import { buildLetterHtml, type LetterService, type CustomFee, type ScopeRow, type ChDetails } from "@/lib/letter-html";
+import { readDataTerms } from "@/lib/letter-clauses";
 import { loadEngagementLetterOverrides } from "@/lib/template-overrides.server";
 import { resolve648 } from "@/lib/form-648-shared";
 import { engagementEditState, editRefusalMessage } from "@/lib/engagement-edit-gate";
@@ -208,6 +209,7 @@ export async function PATCH(
         workDescription: meta.workDescription,
         adviceMode: (meta.adviceMode) === true,
         adviceSummary: meta.adviceSummary,
+        dataTerms: readDataTerms(meta),
         clientType: meta.clientType,
         clientName: meta.clientName,
         utr: meta.utr,

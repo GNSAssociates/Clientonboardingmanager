@@ -355,7 +355,7 @@ export async function buildEngagementPdf(input: EngagementPdfInput): Promise<Buf
   });
   const tobOpts = { firmName: f.name, firmLegalName: f.legalName, firmAddress: `${f.address}, ${f.city} ${f.postcode}`, regBody, firmEmail: f.email };
   const termsHtml = buildTermsOfBusinessHtml(tobOpts);
-  const privacyHtml = buildPrivacyNoticeHtml({ ...tobOpts, companyNumber: f.companyNumber });
+  const privacyHtml = buildPrivacyNoticeHtml({ ...tobOpts, companyNumber: f.companyNumber, dataTerms: d.dataTerms });
 
   // ── Document setup ──────────────────────────────────────────────────────────
   const pdf = await PDFDocument.create();
@@ -951,7 +951,7 @@ export async function buildEngagementPdf(input: EngagementPdfInput): Promise<Buf
   text("This includes, but is not limited to, purposes such as updating and enhancing our client records, analysis for management purposes and statutory returns.", { gap: 8 });
   text(`In regard to our professional obligations we are a member firm of the ${regBody}. Under the ethical and regulatory rules of ${regBody}, we are required to allow access to client files and records for the purpose of maintaining our membership of this body.`, { gap: 8 });
   text("Further details on the processing of data are contained in our privacy notice, which should be read alongside these terms and conditions.", { gap: 8 });
-  clause(howWeLookAfterYourData(f), 3);
+  clause(howWeLookAfterYourData(f, d.dataTerms), 3);
   heading3("Requirements of the Data Protection Act (DPA) 2018 and the General Data Protection Regulation (GDPR)");
   text("The DPA 2018 and GDPR set out a number of requirements in relation to the processing of personal data.", { gap: 8 });
   text(`Here at ${f.name}, we take your privacy and the privacy of the information we process seriously. We will only use your personal information and the personal information you give us access to under this contract to administer your account and to provide the services you have requested from us. Bank details provided for the Direct Debit mandate are used solely for that purpose and are transmitted securely to our payment provider.`, { gap: 8 });

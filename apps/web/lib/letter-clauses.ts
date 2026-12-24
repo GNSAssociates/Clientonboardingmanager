@@ -47,6 +47,46 @@ export function otherPracticesText(legalName: string): string {
 /** Records are kept this long after the engagement ends (HMRC enquiry and limitation periods). */
 export const RETENTION_YEARS = 6;
 
+/**
+ * What a letter says about the Nepal office, fixed when the letter is issued
+ * and kept in letterMeta. PDFs are rebuilt on every download, so without this a
+ * change of wording would rewrite letters clients have already read or signed.
+ * No dataTerms = a letter from before 24 Dec 2026, which keeps its old wording.
+ */
+export interface DataTerms {
+  v: 2;
+  /** The day the ICO's International Data Transfer Agreement was signed. Absent = not signed, and the letter must not claim it. */
+  idtaSignedOn?: string;
+  /** ICO number recorded in the Engagement Hub, for a practice whose settings have none. */
+  icoNumber?: string;
+}
+
+/** The terms stored on an issued letter, or undefined for an older letter. */
+export function readDataTerms(meta: unknown): DataTerms | undefined {
+  const t = (meta as { dataTerms?: DataTerms } | null | undefined)?.dataTerms;
+  return t?.v === 2 ? t : undefined;
+}
+
+const ukDate = (iso: string) =>
+  new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
+/**
+ * The transfer statement UK GDPR Article 13(1)(f) requires: whether the country
+ * is approved by UK regulations, the safeguard relied on, and how to get a copy.
+ * Printed in the letter's data clause and again in the privacy notice.
+ */
+export function transferSafeguardText(terms: DataTerms, email: string): string {
+  const lead = "The UK government has not made regulations approving transfers of personal data to Nepal, so UK law requires a written safeguard.";
+  return terms.idtaSignedOn
+    ? `${lead} We use the International Data Transfer Agreement issued by the Information Commissioner's Office, which we signed with that company on ${ukDate(terms.idtaSignedOn)}, together with a written assessment of the risks. You can ask for a copy at ${email}.`
+    : `${lead} We are putting in place the International Data Transfer Agreement issued by the Information Commissioner's Office with that company. You can ask us about it at ${email}.`;
+}
+
+/** The right to complain to us first (Data Protection Act 2018, section 164A). */
+export function complaintText(email: string): string {
+  return `If you are unhappy with how we handle your information, you can complain to us at ${email}. We will acknowledge your complaint within 30 days and tell you the outcome without undue delay.`;
+}
+
 export interface Para {
   /** Optional bold lead-in, e.g. "Who is responsible." */
   lead?: string;
@@ -86,10 +126,10 @@ export function whoDoesTheWork(firm: FirmConfig): Clause {
 }
 
 /** Clause 2: printed inside "Data Protection", after the privacy-notice paragraph. */
-export function howWeLookAfterYourData(firm: FirmConfig): Clause {
+export function howWeLookAfterYourData(firm: FirmConfig, terms?: DataTerms): Clause {
   const us = contracting(firm);
   const others = Object.entries(PRACTICES).filter(([slug]) => slug !== firm.slug).map(([, n]) => n);
-  const ico = firm.icoNumber?.trim();
+  const ico = firm.icoNumber?.trim() || terms?.icoNumber?.trim();
   return {
     heading: "How we look after your information",
     paras: [
@@ -101,10 +141,21 @@ export function howWeLookAfterYourData(firm: FirmConfig): Clause {
         lead: "Who we share it with.",
         text: `We share your information only where we need to in order to provide our services: with HM Revenue & Customs, Companies House and other authorities; with the software providers we use, which are listed in our privacy notice; with our professional body, as described above; and with our associated practices, ${andList(others)}, whose staff may access it when they work on your affairs for us.`,
       },
-      {
-        lead: "Shared systems and security.",
-        text: `Our three practices and our associated company, ${ASSOCIATED_COMPANY}, which has an office in Nepal, share offices, servers, software and other resources. Access is protected by a secure private network connection (VPN) and multi-factor authentication, and each practice's records are kept separate, so staff see only the information they need for the work they are doing. Where your information is accessed from outside the UK, it is protected by the safeguards that UK data protection law requires, including the International Data Transfer Agreement issued by the Information Commissioner's Office. A copy of these safeguards is available on request.`,
-      },
+      ...(terms ? [
+        {
+          lead: "Shared systems and security.",
+          text: `Our three practices share offices, servers, software and other resources with our associated company, ${ASSOCIATED_COMPANY}. Access is protected by a secure private network connection (VPN) and multi-factor authentication, and each practice's records are kept separate, so staff see only the information they need for the work they are doing.`,
+        },
+        {
+          lead: "Work carried out in Nepal.",
+          text: `${ASSOCIATED_COMPANY} is based in Nepal. Its team opens our systems from there to work on your records, only on our instructions. ${transferSafeguardText(terms, firm.email)}`,
+        },
+      ] : [
+        {
+          lead: "Shared systems and security.",
+          text: `Our three practices and our associated company, ${ASSOCIATED_COMPANY}, which has an office in Nepal, share offices, servers, software and other resources. Access is protected by a secure private network connection (VPN) and multi-factor authentication, and each practice's records are kept separate, so staff see only the information they need for the work they are doing. Where your information is accessed from outside the UK, it is protected by the safeguards that UK data protection law requires, including the International Data Transfer Agreement issued by the Information Commissioner's Office. A copy of these safeguards is available on request.`,
+        },
+      ]),
       {
         lead: "Why we need it.",
         text: "We need your information to provide our services, to meet our legal obligations and to keep proper records; without it we may not be able to act for you. We do not make decisions about you by automated means alone.",
@@ -115,7 +166,7 @@ export function howWeLookAfterYourData(firm: FirmConfig): Clause {
       },
       {
         lead: "Your rights.",
-        text: "You can ask for a copy of your information, ask us to correct or delete it, ask us to restrict or stop using it, and withdraw any consent you have given, for example to marketing. If you are unhappy with how we handle your information, please tell us first. You can also contact the Information Commissioner's Office at ico.org.uk.",
+        text: `You can ask for a copy of your information, ask us to correct or delete it, ask us to restrict or stop using it, and withdraw any consent you have given, for example to marketing. ${terms ? complaintText(firm.email) : "If you are unhappy with how we handle your information, please tell us first."} You can also contact the Information Commissioner's Office at ico.org.uk.`,
       },
     ],
   };
