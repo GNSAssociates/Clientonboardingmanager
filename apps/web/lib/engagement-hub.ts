@@ -1,16 +1,18 @@
 import "server-only";
 import { randomUUID } from "crypto";
-import { getDb, getOnboardingLinkByToken } from "@gns/db";
+import { getDb, getOnboardingLinkByToken, incrementFollowUp } from "@gns/db";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { loadOverview } from "@/lib/firms-overview";
 import { loadCompliance, ensureComplianceTable } from "@/lib/data-transfer";
 import { issueEngagement, type IssueInput } from "@/lib/issue-engagement";
 import { sendTemplatedMail } from "@/lib/send-templated-mail";
+import { sendMailResult } from "@/lib/mailer";
+import { buildClientFollowUpEmail } from "@/lib/email-constants";
 import { getFirm } from "@/lib/firms";
 import { tidyName } from "@/lib/format";
 import {
-  BATCH_MAX, CLIENT_TYPES, EMPTY_ROW, HUB_FIRMS, HUB_SERVICES, PAYMENTS, SAFEGUARD_LABEL, STATUS_LABEL, emailOk, letterServices, resolveClient, safeguardsGap,
+  BATCH_MAX, CLIENT_TYPES, EMPTY_ROW, HUB_FIRMS, HUB_SERVICES, PAYMENTS, SAFEGUARD_LABEL, STATUS_LABEL, canRemind, emailOk, isOpen, letterServices, resolveClient, safeguardsGap,
   type FirmCompliance, type HubClient, type HubEdits, type HubRow, type HubSource,
 } from "@/lib/hub-rules";
 
@@ -48,6 +50,9 @@ function ensureHubTables(): Promise<void> {
       email text NOT NULL, annual numeric NOT NULL, print text NOT NULL,
       state text NOT NULL DEFAULT 'queued' CHECK (state IN ('queued','sending','sent','failed','cancelled')),
       token text, error text, started_at timestamptz, sent_at timestamptz, closed_at timestamptz, created_at timestamptz NOT NULL DEFAULT now())`);
+    // Self-employed people, individuals and anyone else the CRM does not list, added by a partner.
+    await run(`CREATE TABLE IF NOT EXISTS engagement_hub_added (
+      client_key text PRIMARY KEY, name text NOT NULL, company_number text, firm text NOT NULL, created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`);
     // One live letter per client: a second batch cannot pick up someone already in one.
     await run(`CREATE UNIQUE INDEX IF NOT EXISTS engagement_batch_items_live ON engagement_batch_items (client_key) WHERE closed_at IS NULL AND state <> 'cancelled'`);
   })().catch((e) => { ready = null; throw e; });
@@ -74,16 +79,17 @@ async function loadBatches(): Promise<BatchSummary[]> {
 
 export async function loadHub(): Promise<HubData> {
   await ensureHubTables();
-  const [overview, compliance, batches, links, crm, hub, sends, made] = await Promise.all([
+  const [overview, compliance, batches, links, crm, hub, sends, made, added] = await Promise.all([
     loadOverview(), loadCompliance(), loadBatches(),
     // Letters this hub sent are read through their batch, so "last letter" is always the one before.
     q(sql`SELECT l.token, l.status, l.sent_at, l.accepted_at, l.services, l.director_name, l.client_email, l.letter_meta
           FROM onboarding_links l WHERE l.status <> 'archived'`),
     q(sql`SELECT crm_id, fees, contact_name, contact_email FROM client_engagement_crm`),
     q(sql`SELECT client_key, edits, approved_print, approved_by, approved_at, excluded_reason, updated_by, updated_at FROM engagement_hub_clients`),
-    q(sql`SELECT i.client_key, i.batch_id::text, i.state, i.error, i.token, i.sent_at, l.status AS link_status, l.accepted_at, l.expires_at
+    q(sql`SELECT i.client_key, i.batch_id::text, i.state, i.error, i.token, i.sent_at, l.status AS link_status, l.accepted_at, l.expires_at, l.client_follow_up_count AS reminders, l.client_follow_up_sent_at AS reminded_at
           FROM engagement_batch_items i LEFT JOIN onboarding_links l ON l.token = i.token WHERE i.closed_at IS NULL AND i.state <> 'cancelled'`),
     q(sql`SELECT token, client_key FROM engagement_batch_items WHERE token IS NOT NULL`),
+    q(sql`SELECT client_key, name, company_number, firm FROM engagement_hub_added`),
   ]);
   const linkBy = new Map(links.map((l) => [String(l.token), l]));
   const crmBy = new Map(crm.map((r) => [String(r.crm_id), r]));
@@ -111,12 +117,21 @@ export async function loadHub(): Promise<HubData> {
       return c.crmId && c.key !== c.listed ? [{ ...c, key: c.listed }] : [];
     });
 
-  const clients = list.map((c) => {
+  // Clients added here. Once a letter has gone, the overview lists them too, under the same key.
+  const addedBy = new Map(added.map((r) => [String(r.client_key), r]));
+  type Listed = Omit<(typeof list)[number], "listed">;
+  const extra = added.filter((r) => !taken.has(String(r.client_key))).map((r) => ({
+    key: String(r.client_key), crmId: null, companyName: String(r.name), companyNumber: str(r.company_number), firm: String(r.firm), owner: null,
+    chStatus: null, accountsDue: null, confirmationDue: null, vatMonth: null, onboardingToken: null,
+  }) as unknown as Listed);
+
+  const clients = [...(list as Listed[]), ...extra].map((c) => {
     const l = c.onboardingToken ? linkBy.get(c.onboardingToken) : undefined;
     const m = obj<Row>(l?.letter_meta, {});
     const k = c.crmId ? crmBy.get(c.crmId) : undefined;
     const src: HubSource = {
       key: c.key, crmId: c.crmId, companyName: c.companyName, companyNumber: c.companyNumber, firm: c.firm, owner: c.owner,
+      added: !c.crmId && addedBy.has(c.key),
       chStatus: c.chStatus, accountsDue: c.accountsDue, confirmationDue: c.confirmationDue, vatMonth: c.vatMonth,
       crmFees: obj<Record<string, number>>(k?.fees, {}), crmName: str(k?.contact_name), crmEmail: str(k?.contact_email),
       last: l ? {
@@ -132,7 +147,8 @@ export async function loadHub(): Promise<HubData> {
       ...(h ? { edits: obj<HubEdits>(h.edits, {}), approvedPrint: str(h.approved_print), approvedBy: str(h.approved_by), approvedAt: iso(h.approved_at),
         excludedReason: str(h.excluded_reason), updatedBy: str(h.updated_by), updatedAt: iso(h.updated_at) } : {}),
       send: s ? { batchId: String(s.batch_id), state: s.state as "queued", error: str(s.error), token: str(s.token), linkStatus: str(s.link_status),
-        sentAt: iso(s.sent_at), signedAt: iso(s.accepted_at), expiresAt: iso(s.expires_at) } : null,
+        sentAt: iso(s.sent_at), signedAt: iso(s.accepted_at), expiresAt: iso(s.expires_at),
+        reminders: Number(s.reminders ?? 0), remindedAt: iso(s.reminded_at) } : null,
     };
     return resolveClient(src, row);
   }).sort((a, b) => (a.companyName ?? "").localeCompare(b.companyName ?? ""));
@@ -154,11 +170,18 @@ const setSchema = z.object({
   fees: z.record(z.string().refine((id) => HUB_SERVICES.some((s) => s.id === id)), fee.nullable()).optional(),
   contactName: text(120).optional(), contactEmail: text(200).refine((e) => !e || emailOk(e), "That email address does not look right.").optional(),
   address: text(400).optional(), note: text(2000).optional(), partner: text(120).optional(),
+  utr: z.string().regex(/^(\d{10})?$/, "A UTR has 10 digits.").optional(),
   clientType: z.string().refine((t) => t === "" || t in CLIENT_TYPES).optional(), payment: z.string().refine((p) => p === "" || p in PAYMENTS).optional(),
 }).strict();
 
 export const hubAction = z.discriminatedUnion("do", [
   z.object({ do: z.literal("save"), keys, set: setSchema }),
+  z.object({ do: z.literal("import"), rows: z.array(z.object({
+    key: z.string().min(1).max(200).nullable(), name: text(200).min(1), companyNumber: z.string().regex(/^[A-Z0-9]{8}$/).nullable(), firm: z.string().min(1).max(100), set: setSchema,
+  })).min(1).max(100) }),
+  z.object({ do: z.literal("editAdded"), key: z.string().max(200), name: text(200).min(1, "Please type the client's name."), firm: z.string().refine((f) => HUB_FIRMS.includes(f), "Choose a firm.") }),
+  z.object({ do: z.literal("removeAdded"), key: z.string().max(200) }),
+  z.object({ do: z.literal("remind"), keys: keys.max(10) }),
   z.object({ do: z.literal("approve"), clients: z.array(z.object({ key: z.string(), print: z.string() })).min(1).max(1000) }),
   z.object({ do: z.literal("unapprove"), keys }),
   z.object({ do: z.literal("exclude"), keys, reason: text(300).min(1, "Please say why.") }),
@@ -206,14 +229,30 @@ export async function runHubAction(a: HubAction, by: string): Promise<Record<str
     case "save": {
       const { list } = await known(a.keys);
       const { fees, ...rest } = a.set;
-      if (list.length > 1 && (rest.contactEmail || rest.contactName || rest.address || fees)) throw new HubError("Fees and contact details are set one client at a time.");
-      for (const c of list) await editClient(c.key, by, (e) => {
+      if (list.length > 1 && (rest.contactEmail || rest.contactName || rest.address || rest.utr)) throw new HubError("Names, emails and addresses are set one client at a time.");
+      for (const c of list.length > 1 ? list.filter((x) => isOpen(x.status)) : list) await editClient(c.key, by, (e) => {
         const f = { ...(e.fees ?? {}) };
         for (const [id, v] of Object.entries(fees ?? {})) { if (v) f[id] = v; else delete f[id]; }
         return { ...e, ...rest, fees: f };
       });
       return { saved: list.length };
     }
+    case "import": return importRows(a.rows, by);
+    case "editAdded": {
+      const c = await addedClient(a.key);
+      await q(sql`UPDATE engagement_hub_added SET name = ${a.name}, firm = ${a.firm} WHERE client_key = ${c.key}`);
+      return { changed: 1 };
+    }
+    case "removeAdded": {
+      const c = await addedClient(a.key);
+      if (c.lastLetter) throw new HubError("This client has had a letter, so they stay on record. Leave them out instead.", 409);
+      await getDb().transaction(async (tx) => {
+        await tx.execute(sql`DELETE FROM engagement_hub_clients WHERE client_key = ${c.key}`);
+        await tx.execute(sql`DELETE FROM engagement_hub_added WHERE client_key = ${c.key}`);
+      });
+      return { changed: 1 };
+    }
+    case "remind": return remind(a.keys);
     case "approve": {
       const { list } = await known(a.clients.map((c) => c.key));
       const seen = new Map(a.clients.map((c) => [c.key, c.print]));
@@ -255,6 +294,66 @@ export async function runHubAction(a: HubAction, by: string): Promise<Record<str
   }
 }
 
+/** A client a partner added here, with no letter on its way. */
+async function addedClient(key: string): Promise<HubClient> {
+  const c = (await known([key])).list[0]!;
+  if (!c.added || !isOpen(c.status)) throw new HubError("Only a client added in the hub, with no letter sent, can be changed this way.", 409);
+  return c;
+}
+
+/** Save rows a partner has checked on screen. Each is looked up again here, so nobody is added twice. */
+async function importRows(rows: Extract<HubAction, { do: "import" }>["rows"], by: string) {
+  await ensureHubTables();
+  const hub = await loadHub();
+  const nk = (s: string | null) => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const byKey = new Map(hub.clients.map((c) => [c.key, c])), nos = new Set(hub.clients.map((c) => c.companyNumber).filter(Boolean));
+  const utrs = new Set(hub.clients.map((c) => c.utr).filter(Boolean)), names = new Set(hub.clients.filter((c) => !c.companyNumber && !c.utr).map((c) => `${nk(c.companyName)}|${c.firm}`));
+  let created = 0, updated = 0; const skipped: string[] = [];
+  const merge = (key: string, set: HubEdits) => editClient(key, by, (e) => ({ ...e, ...set, fees: { ...(e.fees ?? {}), ...(set.fees ?? {}) } }));
+  for (const r of rows) {
+    const set = { ...r.set, ...(r.set.fees ? { fees: Object.fromEntries(Object.entries(r.set.fees).filter(([, v]) => v)) } : {}) } as HubEdits;
+    if (r.key) {
+      const c = byKey.get(r.key);
+      if (!c) { skipped.push(`${r.name}: no longer in the list`); continue; }
+      if (!isOpen(c.status)) { skipped.push(`${r.name}: ${STATUS_LABEL[c.status].toLowerCase()}`); continue; }
+      await merge(c.key, set);
+      if (c.added && r.firm !== c.firm && HUB_FIRMS.includes(r.firm)) await q(sql`UPDATE engagement_hub_added SET firm = ${r.firm} WHERE client_key = ${c.key}`);
+      updated++; continue;
+    }
+    const type = set.clientType ?? "", nameId = `${nk(r.name)}|${r.firm}`;
+    if (!HUB_FIRMS.includes(r.firm) || !CLIENT_TYPES[type] || (type === "limited" || type === "llp") !== !!r.companyNumber) { skipped.push(`${r.name}: firm, type or company number is missing`); continue; }
+    if (r.companyNumber ? nos.has(r.companyNumber) : (set.utr && utrs.has(set.utr)) || names.has(nameId)) { skipped.push(`${r.name}: already in the list`); continue; }
+    if (r.companyNumber) nos.add(r.companyNumber); else if (set.utr) utrs.add(set.utr); else names.add(nameId);
+    // A company keeps the key it would have anyway, so a later CRM entry joins up with it.
+    const key = r.companyNumber ? `co:${r.companyNumber}` : `hub:${randomUUID()}`;
+    await q(sql`INSERT INTO engagement_hub_added (client_key, name, company_number, firm, created_by) VALUES (${key}, ${r.name}, ${r.companyNumber}, ${r.firm}, ${by}) ON CONFLICT DO NOTHING`);
+    await merge(key, set); created++;
+  }
+  return { created, updated, skipped };
+}
+
+/** A reminder to sign, at most one every few days. */
+async function remind(wanted: string[]) {
+  const { list } = await known(wanted);
+  let sent = 0; const failed: string[] = [];
+  for (const c of list) {
+    const token = c.send?.token;
+    if (!token || !canRemind(c)) { failed.push(`${c.companyName}: ${c.status === "sent" ? "written to in the last few days" : STATUS_LABEL[c.status].toLowerCase()}`); continue; }
+    const link = await getDb().transaction((tx) => getOnboardingLinkByToken(tx, token));
+    if (!link || link.status !== "sent" || new Date(link.expiresAt) < new Date()) { failed.push(`${c.companyName}: no longer open for signing`); continue; }
+    const firm = getFirm(link.firmSlug || "gns"), n = (link.clientFollowUpCount ?? 0) + 1;
+    const long = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    const r = await sendMailResult({
+      to: link.clientEmail, toName: link.directorName || undefined, replyTo: firm.email, subject: `Reminder: please sign your engagement letter — ${link.companyName}`,
+      html: buildClientFollowUpEmail({ firm, companyName: link.companyName ?? "", directorName: link.directorName ?? "", engagementUrl: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/onboarding/engage/${token}`,
+        expiresAt: long(new Date(link.expiresAt)), followUpNumber: n, today: long(new Date()) }),
+    });
+    if (!r.ok) { failed.push(`${c.companyName}: the email did not go`); continue; }
+    await getDb().transaction((tx) => incrementFollowUp(tx, link.id, "client")); sent++;
+  }
+  return { sent, failed };
+}
+
 /** Address, directors and company details from Companies House, for the letter. */
 async function lookup(wanted: string[], by: string) {
   const { list } = await known(wanted);
@@ -263,13 +362,14 @@ async function lookup(wanted: string[], by: string) {
   const get = (path: string) => fetch(`https://api.companieshouse.gov.uk/company/${path}`, {
     headers: { Authorization: `Basic ${Buffer.from(`${key}:`).toString("base64")}` }, signal: AbortSignal.timeout(15000), cache: "no-store",
   });
-  let filled = 0; const failed: string[] = [];
+  let filled = 0; const failed: string[] = [], later: string[] = [];
   for (const c of list) {
+    if (later.length) { later.push(c.key); continue; }
     const no = (c.companyNumber ?? "").replace(/\s/g, "").toUpperCase();
     if (!no) { failed.push(`${c.companyName}: no company number`); continue; }
     try {
       const [r, o] = await Promise.all([get(encodeURIComponent(no)), get(`${encodeURIComponent(no)}/officers`)]);
-      if (r.status === 429) throw new Error("Companies House asks us to slow down. Wait five minutes and try again");
+      if (r.status === 429 || o.status === 429) { later.push(c.key); continue; } // its limit: the page waits, then asks again
       if (!r.ok) throw new Error(r.status === 404 ? "not found at Companies House" : `Companies House error ${r.status}`);
       const d = (await r.json()) as {
         company_number?: string; company_status?: string; date_of_creation?: string; sic_codes?: string[];
@@ -291,7 +391,7 @@ async function lookup(wanted: string[], by: string) {
       filled++;
     } catch (e) { failed.push(`${c.companyName ?? no}: ${e instanceof Error ? e.message : "failed"}`); }
   }
-  return { filled, failed };
+  return { filled, failed, later };
 }
 
 /* ----------------------------------------------------------------- letters */

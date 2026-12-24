@@ -26,6 +26,14 @@ export const serviceById = (id: string) => HUB_SERVICES.find((s) => s.id === id)
 export const CLIENT_TYPES: Record<string, string> = {
   limited: "Limited company", llp: "LLP", sole_trader: "Sole trader", partnership: "Partnership", btl: "Buy to let", individual: "Individual",
 };
+/** Clients who are taxed as a person: they get a Self-Assessment return, not company accounts. */
+export const PERSONAL = ["sole_trader", "individual", "btl"];
+/** The way an engagement officer splits the book. */
+export type Group = "company" | "self" | "person" | "unknown";
+export const GROUP_LABEL: Record<Group, string> = { company: "Companies", self: "Self-employed", person: "Individuals", unknown: "Type not set" };
+export const groupOf = (clientType: string): Group =>
+  clientType === "limited" || clientType === "llp" ? "company" : clientType === "sole_trader" || clientType === "partnership" ? "self"
+  : clientType === "individual" || clientType === "btl" ? "person" : "unknown";
 export const PAYMENTS: Record<string, string> = { dd: "Direct Debit", manual: "Invoice" };
 export const HUB_FIRMS = ["gns", "llp", "galaxy"];
 
@@ -60,6 +68,8 @@ export interface HubEdits {
   fees?: Record<string, FeeEdit>;
   contactName?: string; contactEmail?: string; address?: string;
   clientType?: string; partner?: string; payment?: string; note?: string;
+  /** Unique Taxpayer Reference, for clients with no company number. */
+  utr?: string;
   /** Filled by the Companies House lookup. */
   ch?: { number?: string; status?: string; address?: string; incorporationDate?: string | null; aaDue?: string | null; csDue?: string | null; natureOfBusiness?: string | null; directors?: string[]; primaryDirector?: string } | null;
 }
@@ -70,6 +80,8 @@ export interface FeeBox { id: string; on: boolean; price: number | null; frequen
 /** Where a client's facts come from, before the hub's own edits. */
 export interface HubSource {
   key: string; crmId: string | null; companyName: string | null; companyNumber: string | null;
+  /** Added in the hub by a partner, because the CRM lists companies only. */
+  added?: boolean;
   firm: string; owner: string | null; chStatus: string | null; accountsDue: string | null; confirmationDue: string | null; vatMonth: number | null;
   crmFees: Record<string, number>; crmName: string | null; crmEmail: string | null;
   last: null | {
@@ -86,7 +98,7 @@ export interface HubRow {
   edits: HubEdits; approvedPrint: string | null; approvedBy: string | null; approvedAt: string | null;
   excludedReason: string | null; updatedBy: string | null; updatedAt: string | null;
   /** The latest letter this hub sent or tried to send. */
-  send: null | { batchId: string; state: "queued" | "sending" | "sent" | "failed"; error: string | null; token: string | null; linkStatus: string | null; sentAt: string | null; signedAt: string | null; expiresAt: string | null };
+  send: null | { batchId: string; state: "queued" | "sending" | "sent" | "failed"; error: string | null; token: string | null; linkStatus: string | null; sentAt: string | null; signedAt: string | null; expiresAt: string | null; reminders?: number; remindedAt?: string | null };
 }
 
 export type Missing = "firm" | "closed" | "services" | "fee" | "name" | "email" | "type" | "address" | "payment";
@@ -117,9 +129,9 @@ export interface HubClient {
   key: string; crmId: string | null; companyName: string | null; companyNumber: string | null; firm: string; owner: string | null;
   accountsDue: string | null; confirmationDue: string | null; vatMonth: number | null;
   fees: FeeBox[]; annual: number; chAnnual: number;
-  contactName: string; nameFrom: FeeSource | "ch"; contactEmail: string; emailFrom: FeeSource;
+  contactName: string; nameFrom: FeeSource | "ch" | "client"; contactEmail: string; emailFrom: FeeSource;
   address: string; clientType: string; partner: string; payment: string; note: string; utr: string | null;
-  ch: HubEdits["ch"]; missing: Missing[]; warnings: string[]; status: HubStatus; print: string; approvalLapsed: boolean;
+  ch: HubEdits["ch"]; missing: Missing[]; warnings: string[]; status: HubStatus; added: boolean; print: string; approvalLapsed: boolean;
   approvedBy: string | null; approvedAt: string | null; excludedReason: string | null; send: HubRow["send"];
   lastLetter: { token: string; status: string; sentAt: string | null; signedAt: string | null } | null;
   updatedBy: string | null; updatedAt: string | null;
@@ -140,9 +152,11 @@ export function feeBox(svc: HubService, src: HubSource, edits: HubEdits): FeeBox
   if (e) return { ...base, on: e.on, price: e.price, frequency: e.frequency, chFee: e.chFee ?? base.chFee, source: "typed" };
   if (crmAnnual !== null) return { ...base, on: true, price: crmAnnual, frequency: "annually", source: "crm" };
   if (prev && typeof prev.price === "number") return { ...base, on: true, price: prev.price, frequency: freq(prev.frequency, "monthly"), source: "letter" };
-  // Every company has annual accounts, so the box is shown waiting for its fee.
+  // Every company has annual accounts, and a self-employed person or individual a tax
+  // return, so that box is shown waiting for its fee (unless their last letter says otherwise).
   const company = !!src.companyNumber;
-  return { ...base, on: svc.id === "annual_accounts" && company, price: null, frequency: svc.frequency, source: "none" };
+  const taxReturn = !company && !src.last?.services.length && PERSONAL.includes(edits.clientType || src.last?.clientType || "");
+  return { ...base, on: (svc.id === "annual_accounts" && company) || (svc.id === "self_assessment" && taxReturn), price: null, frequency: svc.frequency, source: "none" };
 }
 
 /** The service lines exactly as the letter carries them. */
@@ -158,12 +172,14 @@ export function resolveClient(src: HubSource, row: HubRow, now = Date.now()): Hu
     typed?.trim() ? [typed.trim(), "typed"] : crm?.trim() ? [crm.trim(), "crm"] : last?.trim() ? [last.trim(), "letter"] : ["", "none"];
   const [name0, nf] = pick(e.contactName, src.crmName, src.last?.directorName);
   const chName = e.ch?.primaryDirector?.trim() ?? "";
-  const contactName = name0 || chName;
   const [contactEmail, emailFrom] = pick(e.contactEmail, src.crmEmail, src.last?.email);
   const address = e.address?.trim() || e.ch?.address?.trim() || src.last?.address?.trim() || "";
   const no = (src.companyNumber ?? "").toUpperCase();
   const clientType = e.clientType || src.last?.clientType || (/^(OC|SO|NC)/.test(no) ? "llp" : no ? "limited" : "");
   const payment = e.payment || src.last?.payment || "";
+  // An individual signs for themselves.
+  const selfName = clientType === "individual" || clientType === "btl" ? src.companyName?.trim() ?? "" : "";
+  const contactName = name0 || chName || selfName;
 
   const missing: Missing[] = [];
   if (!HUB_FIRMS.includes(src.firm)) missing.push("firm");
@@ -191,7 +207,7 @@ export function resolveClient(src: HubSource, row: HubRow, now = Date.now()): Hu
 
   const partner = e.partner || src.last?.partner || "";
   // Everything the client would read or pay. Approval covers exactly this: change any of it and approval lapses.
-  const print = JSON.stringify([src.firm, src.companyName, src.companyNumber, letterServices(fees), contactName, contactEmail.toLowerCase(), address, clientType, partner, payment]);
+  const print = JSON.stringify([src.firm, src.companyName, src.companyNumber, letterServices(fees), contactName, contactEmail.toLowerCase(), address, clientType, partner, payment, ...(e.utr ? [e.utr] : [])]);
   const approved = !!row.approvedPrint && row.approvedPrint === print;
 
   const s = row.send;
@@ -207,7 +223,7 @@ export function resolveClient(src: HubSource, row: HubRow, now = Date.now()): Hu
     key: src.key, crmId: src.crmId, companyName: src.companyName, companyNumber: src.companyNumber, firm: src.firm, owner: src.owner,
     accountsDue: src.accountsDue, confirmationDue: src.confirmationDue, vatMonth: src.vatMonth,
     fees, annual: totals.annual, chAnnual: totals.chAnnual,
-    contactName, nameFrom: name0 ? nf : chName ? "ch" : "none", contactEmail, emailFrom, address, clientType, partner, payment, note: e.note ?? "", utr: src.last?.utr ?? null,
+    contactName, nameFrom: name0 ? nf : chName ? "ch" : selfName ? "client" : "none", contactEmail, emailFrom, address, clientType, partner, payment, note: e.note ?? "", utr: e.utr || src.last?.utr || null, added: !!src.added,
     ch: e.ch ?? null, missing, warnings, status, print, approvalLapsed: !!row.approvedPrint && !approved && (status === "check" || status === "missing"),
     approvedBy: approved ? row.approvedBy : null, approvedAt: approved ? row.approvedAt : null, excludedReason: row.excludedReason, send: s,
     lastLetter: src.last ? { token: src.last.token, status: src.last.status, sentAt: src.last.sentAt, signedAt: src.last.signedAt } : null,
@@ -217,6 +233,10 @@ export function resolveClient(src: HubSource, row: HubRow, now = Date.now()): Hu
 
 export const EMPTY_ROW: HubRow = { edits: {}, approvedPrint: null, approvedBy: null, approvedAt: null, excludedReason: null, updatedBy: null, updatedAt: null, send: null };
 
-/** The whole book, one letter each: clients whose status allows a new send. */
-export const canApprove = (c: HubClient) => c.status === "check";
-export const BATCH_MAX = 50;
+/** Details can be changed until a letter is on its way. */
+export const isOpen = (s: HubStatus) => s === "missing" || s === "check" || s === "ready" || s === "excluded";
+/** Letters one approval may send. The mailbox allows far more a day; this keeps a mistake small. */
+export const BATCH_MAX = 250;
+/** Days between two reminders to the same client. */
+export const REMIND_EVERY = 3;
+export const canRemind = (c: HubClient, now = Date.now()) => c.status === "sent" && now - Date.parse(c.send?.remindedAt ?? c.send?.sentAt ?? "") >= REMIND_EVERY * 86_400_000;

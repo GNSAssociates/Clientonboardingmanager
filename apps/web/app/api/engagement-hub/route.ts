@@ -36,5 +36,12 @@ export async function POST(req: NextRequest) {
     const m = a.error.issues[0];
     return NextResponse.json({ error: m && !/^(Invalid|Expected|Required|Unrecognized)/.test(m.message) ? m.message : "Some details were not understood. Please check them and try again." }, { status: 400 });
   }
-  try { return NextResponse.json(await runHubAction(a.data, s.displayName ?? s.userId)); } catch (e) { return failed(e); }
+  try {
+    const done = await runHubAction(a.data, s.displayName ?? s.userId);
+    // The clients just changed, as they stand now, so the screen need not fetch the whole book again.
+    const d = a.data, touched = d.do === "approve" ? d.clients.map((c) => c.key) : "keys" in d && d.do !== "batch" ? d.keys : d.do === "editAdded" ? [d.key] : [];
+    if (!touched.length || touched.length > 300) return NextResponse.json(done);
+    const now = new Set(touched);
+    return NextResponse.json({ ...done, clients: (await loadHub()).clients.filter((c) => now.has(c.key)) });
+  } catch (e) { return failed(e); }
 }
