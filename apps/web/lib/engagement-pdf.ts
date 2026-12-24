@@ -35,7 +35,7 @@ import {
   type AuditData,
 } from "./letter-html";
 import { renderVars, templateDef } from "./email-templates-lib";
-import { whoDoesTheWork, howWeLookAfterYourData, identityChecks, isMinimum, rightToCancel, type Clause } from "./letter-clauses";
+import { whoDoesTheWork, howWeLookAfterYourData, gdprName, identityChecks, isMinimum, rightToCancel, type Clause } from "./letter-clauses";
 import { buildSchedulesHtml } from "./service-schedules";
 import { buildTermsOfBusinessHtml, buildPrivacyNoticeHtml } from "./terms-of-business";
 import { GNS_LOGO_DATA_URI, GNS_SIGNATURE_DATA_URI } from "./brand-assets";
@@ -348,6 +348,7 @@ export async function buildEngagementPdf(input: EngagementPdfInput): Promise<Buf
   const scopeRows = scopeRowsForServices(monthlyIds, d.scopeRows);
 
   const minimum = isMinimum(d.dataTerms);
+  const gdpr = gdprName(d.dataTerms);
   const cancel = rightToCancel(f, d.clientType, d.dataTerms);
   const schedulesHtml = buildSchedulesHtml({
     minimum,
@@ -941,7 +942,7 @@ export async function buildEngagementPdf(input: EngagementPdfInput): Promise<Buf
   }
 
   heading2("Data Protection");
-  text("We comply with the provisions of the General Data Protection Regulation (GDPR) when processing personal data about you, your directors and employees and your/their family.", { gap: 6 });
+  text(`We comply with the provisions of the ${gdpr.full} when processing personal data about you, your directors and employees and your/their family.`, { gap: 6 });
   text("Processing means:", { gap: 4 });
   bullet("obtaining, recording or holding personal data; or");
   bullet("carrying out any operation or set of operations on personal data, including collecting and storage, organising, adapting, altering, using, disclosure (by any means) or removing (by any means) from the records manual and digital.");
@@ -956,8 +957,8 @@ export async function buildEngagementPdf(input: EngagementPdfInput): Promise<Buf
   text(`In regard to our professional obligations we are a member firm of the ${regBody}. Under the ethical and regulatory rules of ${regBody}, we are required to allow access to client files and records for the purpose of maintaining our membership of this body.`, { gap: 8 });
   text("Further details on the processing of data are contained in our privacy notice, which should be read alongside these terms and conditions.", { gap: 8 });
   if (!minimum) clause(howWeLookAfterYourData(f, d.dataTerms), 3);
-  heading3("Requirements of the Data Protection Act (DPA) 2018 and the General Data Protection Regulation (GDPR)");
-  text("The DPA 2018 and GDPR set out a number of requirements in relation to the processing of personal data.", { gap: 8 });
+  heading3(`Requirements of the Data Protection Act (DPA) 2018 and the ${gdpr.full}`);
+  text(`The DPA 2018 and ${gdpr.short} set out a number of requirements in relation to the processing of personal data.`, { gap: 8 });
   text(`Here at ${f.name}, we take your privacy and the privacy of the information we process seriously. We will only use your personal information and the personal information you give us access to under this contract to administer your account and to provide the services you have requested from us. Bank details provided for the Direct Debit mandate are used solely for that purpose and are transmitted securely to our payment provider.`, { gap: 8 });
   heading3("(a) Continuity arrangements");
   text("Please note that we have arrangements in place for an alternate to deal with matters in the event of permanent incapacity or illness. This provides protection to you in the event that we cannot act on your behalf, and in signing this letter you agree to the alternate having access to all of the information we hold in order to make initial contact with you and agree the work to be undertaken during any incapacity. You can choose to appoint another agent at that stage if you wish.", { gap: 8 });

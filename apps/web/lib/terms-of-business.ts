@@ -185,7 +185,7 @@ export function buildPrivacyNoticeHtml(opts: {
   <h3>About us and the purpose of this notice</h3>
   <p>${esc(firmLegalName)} is an accountancy and tax advisory firm registered in England and Wales. Our registered office is at ${esc(firmAddress)}.${minimum && opts.icoNumber ? ` We are registered with the Information Commissioner's Office under number ${esc(opts.icoNumber)}.` : ''}</p>
   <p>This notice will tell you how we look after your personal data, about your privacy rights, and about our compliance with and your protections under Data Protection Legislation.</p>
-  <p>In this notice "Data Protection Legislation" means any applicable law relating to the processing, privacy, and use of Personal Data, including the Data Protection Act 2018, the Privacy and Electronic Communications (EC Directive) Regulations 2003 as amended, and the Data (Use and Access) Act 2025.</p>
+  <p>In this notice "Data Protection Legislation" means any applicable law relating to the processing, privacy, and use of Personal Data, including ${minimum ? 'the UK General Data Protection Regulation (UK GDPR), ' : ''}the Data Protection Act 2018, the Privacy and Electronic Communications (EC Directive) Regulations 2003 as amended, and the Data (Use and Access) Act 2025.</p>
   <p>For the purpose of the Data Protection Legislation and this notice, we are the 'data controller'. This means that we are responsible for deciding how we hold and use personal data about you. We are required under the Data Protection Legislation to notify you of the information contained in this privacy notice.</p>
 
   <h3>The kind of information we hold about you</h3>

@@ -68,6 +68,13 @@ export interface DataTerms {
   icoNumber?: string;
 }
 
+/** The law's name: "UK GDPR" since 1 January 2021. Letters before version 4 keep the older name they were sent with. */
+export function gdprName(terms?: DataTerms): { full: string; short: string } {
+  return isMinimum(terms)
+    ? { full: "UK General Data Protection Regulation (UK GDPR)", short: "UK GDPR" }
+    : { full: "General Data Protection Regulation (GDPR)", short: "GDPR" };
+}
+
 /** The terms stored on an issued letter, or undefined for an older letter. */
 export function readDataTerms(meta: unknown): DataTerms | undefined {
   const t = (meta as { dataTerms?: DataTerms } | null | undefined)?.dataTerms;

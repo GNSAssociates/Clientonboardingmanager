@@ -52,6 +52,7 @@ for (const firm of ["gns", "llp", "galaxy"]) for (const type of ["limited", "sol
     // UK GDPR Article 13
     check(`${at}: controller, contact, why, need`, t.includes("we are the 'data controller'") && t.includes(f.email) && t.includes("legitimate interests") && t.includes("Without it we may not be able to act"));
     check(`${at}: recipients, retention, rights, complaints`, t.includes("HM Revenue & Customs, Companies House") && t.includes("normally 6 years after our engagement ends") && t.includes("Request erasure") && t.includes("Right to withdraw consent") && t.includes("acknowledge your complaint within 30 days") && t.includes("ico.org.uk"));
+    check(`${at}: always "UK GDPR", never plain GDPR`, t.includes("the UK General Data Protection Regulation (UK GDPR)") && !/(?<!UK )GDPR|(?<!UK )General Data Protection/.test(t));
     // Money Laundering Regulations 2017, regulation 41
     check(`${at}: identity data used only to prevent money laundering`, t.includes("processed only for the purposes of preventing money laundering"));
     check(`${at}: nothing optional or alarming`, !/National Crime Agency|tipping off|suspicion|criminal offence|indemnity insurance|authorise access from Nepal/i.test(t));

@@ -10,7 +10,7 @@
  *   - the signed copy (this HTML + e-signature audit certificate appended)
  */
 import type { FirmConfig } from './firms';
-import { whoDoesTheWork, howWeLookAfterYourData, identityChecks, isMinimum, rightToCancel, type Clause, type DataTerms } from './letter-clauses';
+import { whoDoesTheWork, howWeLookAfterYourData, gdprName, identityChecks, isMinimum, rightToCancel, type Clause, type DataTerms } from './letter-clauses';
 import { adviceFeeLines, adviceTotal, adviceTitle, adviceIntroHtml, advicePaymentText, adviceBasisHtml, adviceScheduleHtml, adviceAcceptanceText } from './letter-advice';
 import { GNS_LOGO_DATA_URI, GNS_SIGNATURE_DATA_URI } from './brand-assets';
 import { SG_SIGNATURE_DATA_URI } from './sg-signature';
@@ -360,6 +360,7 @@ export function buildLetterHtml(d: LetterData): string {
 
   // Dynamic Schedule of Services — per-service responsibilities wording
   const minimum = isMinimum(d.dataTerms);
+  const gdpr = gdprName(d.dataTerms);
   const cancel = rightToCancel(f, d.clientType, d.dataTerms);
   const schedulesHtml = buildSchedulesHtml({
     minimum,
@@ -784,7 +785,7 @@ export function buildLetterHtml(d: LetterData): string {
   <p>This contract is executed by electronic signature. In accordance with the Electronic Communications Act 2000, the Electronic Identification and Trust Services for Electronic Transactions Regulations 2016 (UK eIDAS) and the Law Commission's 2019 Statement on the Electronic Execution of Documents, an electronic signature (including a typed name entered with intent to sign) is legally valid and binding in England and Wales. By typing their name in the signature box and submitting, the signatory confirms their intention to be bound by this contract. A tamper-evident audit record (signatory, date and time, network address and document fingerprint) is retained with the signed copy, and a copy of the signed contract is provided to the Client for their records.</p>
 
   <h2>Data Protection</h2>
-  <p>We comply with the provisions of the General Data Protection Regulation (GDPR) when processing personal data about you, your directors and employees and your/their family.</p>
+  <p>We comply with the provisions of the ${gdpr.full} when processing personal data about you, your directors and employees and your/their family.</p>
   <p>Processing means:</p>
   <ul>
     <li>obtaining, recording or holding personal data; or</li>
@@ -801,8 +802,8 @@ export function buildLetterHtml(d: LetterData): string {
   <p>In regard to our professional obligations we are a member firm of the ${esc(regBody)}. Under the ethical and regulatory rules of ${esc(regBody)}, we are required to allow access to client files and records for the purpose of maintaining our membership of this body.</p>
   <p>Further details on the processing of data are contained in our privacy notice, which should be read alongside these terms and conditions.</p>
   ${minimum ? '' : clauseHtml(howWeLookAfterYourData(f, d.dataTerms), 'h3')}
-  <h3>Requirements of the Data Protection Act (DPA) 2018 and the General Data Protection Regulation (GDPR)</h3>
-  <p>The DPA 2018 and GDPR set out a number of requirements in relation to the processing of personal data.</p>
+  <h3>Requirements of the Data Protection Act (DPA) 2018 and the ${gdpr.full}</h3>
+  <p>The DPA 2018 and ${gdpr.short} set out a number of requirements in relation to the processing of personal data.</p>
   <p>Here at ${esc(f.name)}, we take your privacy and the privacy of the information we process seriously. We will only use your personal information and the personal information you give us access to under this contract to administer your account and to provide the services you have requested from us. Bank details provided for the Direct Debit mandate are used solely for that purpose and are transmitted securely to our payment provider.</p>
   <h3>(a) Continuity arrangements</h3>
   <p>Please note that we have arrangements in place for an alternate to deal with matters in the event of permanent incapacity or illness. This provides protection to you in the event that we cannot act on your behalf, and in signing this letter you agree to the alternate having access to all of the information we hold in order to make initial contact with you and agree the work to be undertaken during any incapacity. You can choose to appoint another agent at that stage if you wish.</p>
