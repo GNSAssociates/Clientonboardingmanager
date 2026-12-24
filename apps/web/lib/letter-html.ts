@@ -10,7 +10,7 @@
  *   - the signed copy (this HTML + e-signature audit certificate appended)
  */
 import type { FirmConfig } from './firms';
-import { whoDoesTheWork, howWeLookAfterYourData, identityChecks, type Clause, type DataTerms } from './letter-clauses';
+import { whoDoesTheWork, howWeLookAfterYourData, identityChecks, isMinimum, rightToCancel, type Clause, type DataTerms } from './letter-clauses';
 import { adviceFeeLines, adviceTotal, adviceTitle, adviceIntroHtml, advicePaymentText, adviceBasisHtml, adviceScheduleHtml, adviceAcceptanceText } from './letter-advice';
 import { GNS_LOGO_DATA_URI, GNS_SIGNATURE_DATA_URI } from './brand-assets';
 import { SG_SIGNATURE_DATA_URI } from './sg-signature';
@@ -359,7 +359,10 @@ export function buildLetterHtml(d: LetterData): string {
   const scopeRows = scopeRowsForServices(monthlyIds, d.scopeRows);
 
   // Dynamic Schedule of Services — per-service responsibilities wording
+  const minimum = isMinimum(d.dataTerms);
+  const cancel = rightToCancel(f, d.clientType, d.dataTerms);
   const schedulesHtml = buildSchedulesHtml({
+    minimum,
     serviceIds: monthlyIds,
     hasOneoff: oneoff.length > 0 || customOneoff.length > 0,
     firmName: f.name,
@@ -382,8 +385,8 @@ export function buildLetterHtml(d: LetterData): string {
   </div>`;
 
   const tobOpts = { firmName: f.name, firmLegalName: f.legalName, firmAddress: `${f.address}, ${f.city} ${f.postcode}`, regBody, firmEmail: f.email };
-  const termsHtml = buildTermsOfBusinessHtml(tobOpts);
-  const privacyHtml = buildPrivacyNoticeHtml({ ...tobOpts, companyNumber: f.companyNumber, dataTerms: d.dataTerms });
+  const termsHtml = buildTermsOfBusinessHtml({ ...tobOpts, dataTerms: d.dataTerms });
+  const privacyHtml = buildPrivacyNoticeHtml({ ...tobOpts, companyNumber: f.companyNumber, icoNumber: f.icoNumber || d.dataTerms?.icoNumber, dataTerms: d.dataTerms });
 
   const chBox = d.ch && d.ch.number ? `
   <div class="chbox">
@@ -726,7 +729,7 @@ export function buildLetterHtml(d: LetterData): string {
   <p>This letter is effective from the date signed.</p>
   <p>We will deal with matters arising in respect of periods prior to the above date as appropriate should there be any such requirement.</p>
 
-  ${clauseHtml(whoDoesTheWork(f), 'h2')}
+  ${clauseHtml(whoDoesTheWork(f, d.dataTerms), 'h2')}
 
   <h2>Scope of services to be provided</h2>
   ${advice ? '<p>The work we will carry out, and our fee for it, are set out in Schedule A.</p>' : workDescriptionHtml}
@@ -796,7 +799,7 @@ export function buildLetterHtml(d: LetterData): string {
   <p>This includes, but is not limited to, purposes such as updating and enhancing our client records, analysis for management purposes and statutory returns.</p>
   <p>In regard to our professional obligations we are a member firm of the ${esc(regBody)}. Under the ethical and regulatory rules of ${esc(regBody)}, we are required to allow access to client files and records for the purpose of maintaining our membership of this body.</p>
   <p>Further details on the processing of data are contained in our privacy notice, which should be read alongside these terms and conditions.</p>
-  ${clauseHtml(howWeLookAfterYourData(f, d.dataTerms), 'h3')}
+  ${minimum ? '' : clauseHtml(howWeLookAfterYourData(f, d.dataTerms), 'h3')}
   <h3>Requirements of the Data Protection Act (DPA) 2018 and the General Data Protection Regulation (GDPR)</h3>
   <p>The DPA 2018 and GDPR set out a number of requirements in relation to the processing of personal data.</p>
   <p>Here at ${esc(f.name)}, we take your privacy and the privacy of the information we process seriously. We will only use your personal information and the personal information you give us access to under this contract to administer your account and to provide the services you have requested from us. Bank details provided for the Direct Debit mandate are used solely for that purpose and are transmitted securely to our payment provider.</p>
@@ -816,7 +819,7 @@ export function buildLetterHtml(d: LetterData): string {
   <h3>(c) Other services — contact preferences</h3>
   <p>From time to time we would like to contact you with details of other services we provide. Your chosen contact preferences are recorded in the acceptance section of this contract.</p>
 
-  ${clauseHtml(identityChecks(f), 'h2')}
+  ${minimum ? (cancel ? clauseHtml(cancel, 'h2') : '') : clauseHtml(identityChecks(f), 'h2')}
 
   ${specialTermsHtml}
   <h2>Agreement of terms</h2>

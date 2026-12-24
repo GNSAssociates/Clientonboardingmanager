@@ -1,4 +1,4 @@
-import { complaintText, otherPracticesText, transferSafeguardText, type DataTerms } from './letter-clauses';
+import { complaintText, isMinimum, NEPAL_COMPANY, otherPracticesText, RETENTION_YEARS, transferSafeguardText, type DataTerms } from './letter-clauses';
 /**
  * Terms of Business for engagement letters.
  *
@@ -19,8 +19,10 @@ export function buildTermsOfBusinessHtml(opts: {
   firmAddress: string;
   regBody: string;
   firmEmail: string;
+  dataTerms?: DataTerms;
 }): string {
   const { firmName, firmLegalName, firmAddress, regBody, firmEmail } = opts;
+  const minimum = isMinimum(opts.dataTerms); // "Who will carry out the work" already says who shares what
   const isICAEW = regBody === 'ICAEW';
   const bodyWebsite = isICAEW ? 'www.icaew.com' : 'www.accaglobal.com';
   const bodyFullName = isICAEW
@@ -48,7 +50,7 @@ export function buildTermsOfBusinessHtml(opts: {
   <p>You agree that, if we act for other clients who are or who become your competitors, to comply with our duty of confidentiality it will be sufficient for us to take such steps as we think appropriate to preserve the confidentiality of information given to us by you, both during and after this engagement.</p>
   <p>In addition, if we act for other clients whose interests are or may be adverse to yours, we will manage the conflict by implementing additional safeguards to preserve confidentiality. Safeguards may include measures such as separate teams, physical separation of teams, and separate arrangements for storage of, and access to, information.</p>
   <p>We may, on occasion, subcontract work on your affairs to other tax or accounting professionals. The subcontractors will be bound by our client confidentiality terms. We will inform you of the proposed use of a subcontractor before they commence work, except where your data will not be transferred out of our systems and the subcontractor is bound by confidentiality terms equivalent to an employee.</p>
-  <p>We work closely with our associated practices, ${esc(otherPracticesText(firmLegalName))}, and our associated company, ${esc(OVERSEAS_PROCESSOR.name)}. We share staff, offices, servers, software and other resources with them, so their staff may work on your affairs and see your information for that purpose. They are bound by the same duty of confidentiality as our own staff. Access is protected by a secure private network connection (VPN) and multi-factor authentication, and each practice's records are kept separate. ${esc(firmLegalName)} remains responsible to you for all work carried out.</p>
+  ${minimum ? '' : `<p>We work closely with our associated practices, ${esc(otherPracticesText(firmLegalName))}, and our associated company, ${esc(OVERSEAS_PROCESSOR.name)}. We share staff, offices, servers, software and other resources with them, so their staff may work on your affairs and see your information for that purpose. They are bound by the same duty of confidentiality as our own staff. Access is protected by a secure private network connection (VPN) and multi-factor authentication, and each practice's records are kept separate. ${esc(firmLegalName)} remains responsible to you for all work carried out.</p>`}
 
   <h3>4. Conflicts of interest</h3>
   <p>We will inform you if we become aware of any conflict of interest in our relationship with you or in our relationship with you and another client, unless we are unable to do so because of our confidentiality obligations. If conflicts are identified which cannot be managed in a way that protects your interests, we regret that we will be unable to provide further services.</p>
@@ -167,17 +169,21 @@ export function buildPrivacyNoticeHtml(opts: {
   regBody: string;
   firmEmail: string;
   companyNumber?: string;
+  /** Printed in version 4 notices. */
+  icoNumber?: string;
   /** Absent on letters issued before 24 Dec 2026, which keep their wording. */
   dataTerms?: DataTerms;
 }): string {
   const { firmLegalName, firmAddress, regBody, firmEmail, dataTerms } = opts;
+  const minimum = isMinimum(dataTerms);
+  const transfer = dataTerms ? transferSafeguardText(dataTerms, firmEmail) : '';
 
   return `
   <hr class="divider">
   <h1 style="letter-spacing:1px">PRIVACY NOTICE</h1>
 
   <h3>About us and the purpose of this notice</h3>
-  <p>${esc(firmLegalName)} is an accountancy and tax advisory firm registered in England and Wales. Our registered office is at ${esc(firmAddress)}.</p>
+  <p>${esc(firmLegalName)} is an accountancy and tax advisory firm registered in England and Wales. Our registered office is at ${esc(firmAddress)}.${minimum && opts.icoNumber ? ` We are registered with the Information Commissioner's Office under number ${esc(opts.icoNumber)}.` : ''}</p>
   <p>This notice will tell you how we look after your personal data, about your privacy rights, and about our compliance with and your protections under Data Protection Legislation.</p>
   <p>In this notice "Data Protection Legislation" means any applicable law relating to the processing, privacy, and use of Personal Data, including the Data Protection Act 2018, the Privacy and Electronic Communications (EC Directive) Regulations 2003 as amended, and the Data (Use and Access) Act 2025.</p>
   <p>For the purpose of the Data Protection Legislation and this notice, we are the 'data controller'. This means that we are responsible for deciding how we hold and use personal data about you. We are required under the Data Protection Legislation to notify you of the information contained in this privacy notice.</p>
@@ -210,20 +216,21 @@ export function buildPrivacyNoticeHtml(opts: {
     <li>provide you with information related to our services and our events or seek your thoughts and opinions on the services we provide;</li>
     <li>notify you about any changes to our services.</li>
   </ul>
-  <p>In some circumstances we may anonymise or pseudonymise the personal data so that it can no longer be associated with you, in which case we may use it without further notice to you.</p>
+  <p>In some circumstances we may anonymise or pseudonymise the personal data so that it can no longer be associated with you, in which case we may use it without further notice to you.</p>${minimum ? `
+  <p>We need this information to provide our services and to meet our legal duties. Without it we may not be able to act for you.</p>` : ''}
 
   <h3>Data retention</h3>
-  <p>We will only retain your personal data for as long as is necessary to fulfil the purposes for which it is collected. When assessing what retention period is appropriate for your personal data, we take into consideration the requirements of our business and the services provided, any statutory or legal obligations and the purposes for which we originally collected the personal data.</p>
+  <p>We will only retain your personal data for as long as is necessary to fulfil the purposes for which it is collected. When assessing what retention period is appropriate for your personal data, we take into consideration the requirements of our business and the services provided, any statutory or legal obligations and the purposes for which we originally collected the personal data.${minimum ? ` This is normally ${RETENTION_YEARS} years after our engagement ends, and five years for identity checks.` : ''}</p>
 
   <h3>Data sharing</h3>
   <p>We will share your personal data with third parties where we are required by law, where it is necessary to administer the relationship between us, or where we have another legitimate interest in doing so. This may include sharing your personal data with a regulator or to otherwise comply with the law.</p>
-  <p>Our practice shares staff, offices, servers, software and other resources with our associated practices, ${esc(otherPracticesText(firmLegalName))}. Their staff may access your personal data when they work on your affairs for us, and may use it only for that purpose. We do not pass your personal data to them for their own use.</p>
+  ${minimum ? `<p>We share it with HM Revenue &amp; Customs, Companies House and other authorities where our services require it, and with our associated practices, ${esc(otherPracticesText(firmLegalName))}, whose staff may access it only to work on your affairs.</p>` : `<p>Our practice shares staff, offices, servers, software and other resources with our associated practices, ${esc(otherPracticesText(firmLegalName))}. Their staff may access your personal data when they work on your affairs for us, and may use it only for that purpose. We do not pass your personal data to them for their own use.</p>`}
   <p>"Third parties" includes third-party service providers and other entities. The following activities are carried out by third-party service providers: IT and cloud services, professional advisory services, administration services, payment processing and banking services. We only permit our third-party service providers to process your personal data for specified purposes and in accordance with our instructions.</p>
 
   <h3>Transferring personal data outside the United Kingdom (UK)</h3>
-  <p>Some of the work we carry out for you is performed outside the UK. Our operations team at ${esc(OVERSEAS_PROCESSOR.name)} in ${esc(OVERSEAS_PROCESSOR.location)} — a separate company that works solely on our instructions and for no other purpose — accesses our systems remotely in order to process client records.</p>
-  <p>${esc(firmLegalName)} remains the data controller and remains responsible to you, and to the Information Commissioner's Office, for all processing carried out on our behalf. Personnel there work under written confidentiality and data protection obligations, access our systems only over an encrypted VPN connection secured by multi-factor authentication, and may process your personal data only in accordance with our instructions. Each practice's records are kept separate, so staff see only the information they need for the work they are doing.</p>${dataTerms && transferSafeguardText(dataTerms, firmEmail) ? `
-  <p>${esc(transferSafeguardText(dataTerms, firmEmail))}</p>` : ''}
+  ${minimum ? `<p>Some of our work is carried out in Nepal by our associated company, ${esc(NEPAL_COMPANY)}, which may use your personal data only on our instructions.${transfer ? ` ${esc(transfer)}` : ''}</p>` : `<p>Some of the work we carry out for you is performed outside the UK. Our operations team at ${esc(OVERSEAS_PROCESSOR.name)} in ${esc(OVERSEAS_PROCESSOR.location)} — a separate company that works solely on our instructions and for no other purpose — accesses our systems remotely in order to process client records.</p>
+  <p>${esc(firmLegalName)} remains the data controller and remains responsible to you, and to the Information Commissioner's Office, for all processing carried out on our behalf. Personnel there work under written confidentiality and data protection obligations, access our systems only over an encrypted VPN connection secured by multi-factor authentication, and may process your personal data only in accordance with our instructions. Each practice's records are kept separate, so staff see only the information they need for the work they are doing.</p>${transfer ? `
+  <p>${esc(transfer)}</p>` : ''}`}
   <p>We may also use service providers located outside the UK, for example for cloud hosting and software services. Where we transfer personal data outside the UK we take steps to ensure it continues to be protected to UK standards. You may ask us at any time for details of the countries concerned and the safeguards that apply, by contacting us at ${esc(firmEmail)}.</p>
 
   <h3>Data security</h3>

@@ -21,6 +21,8 @@
 import type { FirmConfig } from "./firms";
 
 export const ASSOCIATED_COMPANY = "GNS Associates Private Limited";
+/** The Nepal company's correct name (partners, 24 Dec 2026), used from version 4. Issued letters keep the name they were sent with. */
+export const NEPAL_COMPANY = "G.N.S. Associates Pvt. Ltd.";
 
 /** The three UK practices, by legal name, as clients know them. */
 const PRACTICES: Record<string, string> = {
@@ -54,8 +56,12 @@ export const RETENTION_YEARS = 6;
  * No dataTerms = a letter from before 24 Dec 2026, which keeps its old wording.
  */
 export interface DataTerms {
-  /** 2 = letters issued on the morning of 24 Dec 2026 only; 3 = the partners' own Nepal paragraph. */
-  v: 2 | 3;
+  /**
+   * 2 = letters issued on the morning of 24 Dec 2026 only; 3 = the partners' own Nepal paragraph;
+   * 4 = the required minimum, said once: "Who will carry out the work" in the letter and the
+   * privacy notice for the rest. The data and identity clauses that repeated them are dropped.
+   */
+  v: 2 | 3 | 4;
   /** The day the ICO's International Data Transfer Agreement was signed. Absent = not signed, and the letter must not claim it. */
   idtaSignedOn?: string;
   /** ICO number recorded in the Engagement Hub, for a practice whose settings have none. */
@@ -65,8 +71,11 @@ export interface DataTerms {
 /** The terms stored on an issued letter, or undefined for an older letter. */
 export function readDataTerms(meta: unknown): DataTerms | undefined {
   const t = (meta as { dataTerms?: DataTerms } | null | undefined)?.dataTerms;
-  return t?.v === 2 || t?.v === 3 ? t : undefined;
+  return t?.v === 2 || t?.v === 3 || t?.v === 4 ? t : undefined;
 }
+
+/** Version 4 letters: only what the law requires a client to be told. */
+export const isMinimum = (terms?: DataTerms): boolean => terms?.v === 4;
 
 const ukDate = (iso: string) =>
   new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
@@ -78,6 +87,11 @@ const ukDate = (iso: string) =>
  * Empty until the agreement is signed: a letter never claims it early.
  */
 export function transferSafeguardText(terms: DataTerms, email: string): string {
+  if (terms.v === 4) {
+    return terms.idtaSignedOn
+      ? `Your personal data is protected there by the International Data Transfer Agreement issued by the Information Commissioner's Office. You can ask us for a copy at ${email}.`
+      : "";
+  }
   if (terms.v === 3) {
     return terms.idtaSignedOn
       ? `Nepal is not covered by UK adequacy regulations, so this access is protected by the International Data Transfer Agreement issued by the Information Commissioner's Office. You can ask for a copy at ${email}.`
@@ -116,9 +130,17 @@ function contracting(firm: FirmConfig): string {
 }
 
 /** Clause 1: printed after "Period of engagement". */
-export function whoDoesTheWork(firm: FirmConfig): Clause {
+export function whoDoesTheWork(firm: FirmConfig, terms?: DataTerms): Clause {
   const us = contracting(firm);
   const others = Object.entries(PRACTICES).filter(([slug]) => slug !== firm.slug).map(([, n]) => n);
+  if (isMinimum(terms)) {
+    return {
+      heading: "Who will carry out the work",
+      paras: [{
+        text: `Your engagement is with ${us}, which is responsible to you for all the work. We share staff, offices, servers, software and other resources with our associated practices, ${andList(others)}, and with our associated company in Nepal, ${NEPAL_COMPANY}, so their staff may work on your affairs. Access is through a secure VPN with multi-factor authentication, and each practice's records are kept separate.`,
+      }],
+    };
+  }
   return {
     heading: "Who will carry out the work",
     paras: [
@@ -178,6 +200,27 @@ export function howWeLookAfterYourData(firm: FirmConfig, terms?: DataTerms): Cla
         lead: "Your rights.",
         text: `You can ask for a copy of your information, ask us to correct or delete it, ask us to restrict or stop using it, and withdraw any consent you have given, for example to marketing. ${terms ? complaintText(firm.email) : "If you are unhappy with how we handle your information, please tell us first."} You can also contact the Information Commissioner's Office at ico.org.uk.`,
       },
+    ],
+  };
+}
+
+/** Client types that are usually consumers: they are engaging us personally, not for a trade. */
+const CONSUMER_TYPES = new Set(["individual", "btl"]);
+
+/**
+ * The 14-day right to cancel, which the Consumer Contracts Regulations 2013
+ * require us to explain, with the model form, when a consumer signs online.
+ * Version 4 letters to consumers only; null for everyone else.
+ */
+export function rightToCancel(firm: FirmConfig, clientType?: string, terms?: DataTerms): Clause | null {
+  if (!isMinimum(terms) || !CONSUMER_TYPES.has(clientType ?? "")) return null;
+  const us = contracting(firm);
+  const at = `${firm.address}, ${firm.city} ${firm.postcode}`;
+  return {
+    heading: "Your right to cancel",
+    paras: [
+      { text: `You can cancel this agreement within 14 days of signing it, without giving a reason. Just tell us by email at ${firm.email} or by post at ${at}. We will refund anything you have paid within 14 days. If you ask us to start work during that time and then cancel, you pay only for the work done so far. The right ends once all the work you asked us to start has been completed.` },
+      { text: `You can use this form if you wish: "To ${us}, ${at}, ${firm.email}: I give notice that I cancel my contract for accountancy services, signed on [date]. Name, address, date, and signature if sent on paper."` },
     ],
   };
 }

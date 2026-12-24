@@ -16,8 +16,19 @@ export interface ServiceSchedule {
   id: string;
   title: string;
   /** HTML body — uses the letter engine's h3/p/ul styling */
-  html: (ctx: { firmName: string; regBody: string }) => string;
+  html: (ctx: { firmName: string; regBody: string; minimum?: boolean }) => string;
 }
+
+/**
+ * Payroll is the one service where the client, not us, decides how the personal
+ * data is used, so UK GDPR Article 28(3) requires these terms in the contract.
+ * Each sentence covers a point the Article lists; none is optional.
+ */
+const PAYROLL_DATA_TERMS = [
+  'For payroll, you are the data controller of your employees\' personal data and we are your data processor, for as long as we run your payroll. The data is their contact, pay, tax, National Insurance, pension, bank and absence details, used only to run your payroll.',
+  'We will use it only on your written instructions, including for any transfer outside the UK, unless the law requires otherwise, and will tell you if we think an instruction breaks data protection law. We will keep it secure, and everyone who handles it is bound to keep it confidential. We will tell you without undue delay if there is a personal data breach, and help you to answer requests from your employees and to meet your own data protection duties. We will give you the information you need to check that we are doing this, and allow reasonable audits. When we stop running your payroll we will return or delete the data, as you choose, unless the law requires us to keep it.',
+  'You authorise us to use the associated practices and company named in "Who will carry out the work", and our software providers. We will tell you before adding or replacing one so that you can object. Each is bound by the same duties, and we remain responsible to you for them.',
+];
 
 const p = (s: string) => `<p>${s}</p>`;
 const ul = (items: string[]) => `<ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
@@ -83,7 +94,7 @@ export const SERVICE_SCHEDULES: ServiceSchedule[] = [
   {
     id: 'paye',
     title: 'Payroll Services and Auto-Enrolment Pensions',
-    html: () =>
+    html: (ctx) =>
       yourRes +
       p(`You are responsible for notifying us, by the agreed cut-off date for each pay period, of all information needed to run the payroll — including new starters and their details (including right-to-work status), leavers, changes to pay or hours, benefits, statutory payments (sickness, maternity, paternity, shared parental), attachment orders (DEAs, child maintenance), student loan deductions and any bonus or commission.`) +
       p(`You remain legally responsible as the employer for:`) +
@@ -99,7 +110,7 @@ export const SERVICE_SCHEDULES: ServiceSchedule[] = [
       ]) +
       p(`You must notify us promptly of any employee benefit in kind or expense payments so that we can determine whether they are reportable and/or payrollable. You are responsible for ensuring that all information supplied to us for the operation of PAYE is correct.`) +
       `<h3>Data processing</h3>` +
-      p(`For the purposes of payroll services, we act as a data processor on your behalf (you remain the data controller). We will process employee personal data only on your documented instructions, keep it confidential, implement appropriate technical and organisational security measures, and assist you in responding to data subject access requests. On termination we will, at your direction, return or delete employee data unless we are required by law or regulation to retain it.`) +
+      (ctx.minimum ? PAYROLL_DATA_TERMS.map(p).join('') : p(`For the purposes of payroll services, we act as a data processor on your behalf (you remain the data controller). We will process employee personal data only on your documented instructions, keep it confidential, implement appropriate technical and organisational security measures, and assist you in responding to data subject access requests. On termination we will, at your direction, return or delete employee data unless we are required by law or regulation to retain it.`)) +
       ourRes +
       p(`We will process the payroll for each pay period from the information you provide; produce payslips for each employee; calculate PAYE, National Insurance, student loan and pension deductions; submit Real Time Information (RTI) Full Payment Submissions (FPS) to HMRC on or before each pay day; submit Employer Payment Summaries (EPS) where required; advise you of amounts payable to HMRC and due dates; deal with starters and leavers (including forms P45); and prepare forms P60 for employees at the year end.`) +
       `<h3>Benefits in kind — P11D and Class 1A NIC</h3>` +
@@ -226,8 +237,10 @@ export function buildSchedulesHtml(opts: {
   hasOneoff: boolean;
   firmName: string;
   regBody: string;
+  /** Version 4 letters (lib/letter-clauses.ts). */
+  minimum?: boolean;
 }): string {
-  const ctx = { firmName: opts.firmName, regBody: opts.regBody };
+  const ctx = { firmName: opts.firmName, regBody: opts.regBody, minimum: opts.minimum };
   const selected = SERVICE_SCHEDULES.filter((s) => opts.serviceIds.includes(s.id));
   const schedules = [...selected, ...(opts.hasOneoff || selected.length === 0 ? [ADHOC_SCHEDULE] : [])];
 
