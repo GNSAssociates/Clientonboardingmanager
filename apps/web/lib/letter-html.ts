@@ -821,7 +821,7 @@ export function buildLetterHtml(d: LetterData): string {
   <h3>(c) Other services — contact preferences</h3>
   <p>From time to time we would like to contact you with details of other services we provide. Your chosen contact preferences are recorded in the acceptance section of this contract.</p>
 
-  ${minimum ? (cancel ? clauseHtml(cancel, 'h2') : '') : clauseHtml(identityChecks(f), 'h2')}
+  ${clauseHtml(identityChecks(f, d.clientType, d.dataTerms), 'h2')}${cancel ? `\n  ${clauseHtml(cancel, 'h2')}` : ''}
 
   ${specialTermsHtml}
   <h2>Agreement of terms</h2>

@@ -55,7 +55,9 @@ for (const firm of ["gns", "llp", "galaxy"]) for (const type of ["limited", "sol
     check(`${at}: always "UK GDPR", never plain GDPR`, t.includes("the UK General Data Protection Regulation (UK GDPR)") && !/(?<!UK )GDPR|(?<!UK )General Data Protection/.test(t));
     // Money Laundering Regulations 2017, regulation 41
     check(`${at}: identity data used only to prevent money laundering`, t.includes("processed only for the purposes of preventing money laundering"));
-    check(`${at}: nothing optional or alarming`, !/National Crime Agency|tipping off|suspicion|criminal offence|indemnity insurance|authorise access from Nepal/i.test(t));
+    check(`${at}: identity checks, ongoing, report or pause, calmly`, t.includes("review these checks from time to time") && t.includes("report certain matters or to pause our work") && t.includes("before our fees change"));
+    check(`${at}: owners checked for businesses, Companies House for companies`, t.includes("owns or controls the business") === (type !== "individual") && t.includes("let Companies House know") === (type === "limited"));
+    check(`${at}: nothing alarming`, !/National Crime Agency|tipping off|suspicion|criminal offence|indemnity insurance|authorise access from Nepal/i.test(t));
     check(`${at}: right to cancel for consumers only`, t.includes("You can cancel this agreement within 14 days") === (type === "individual"));
   }
 }
@@ -64,33 +66,30 @@ for (const firm of ["gns", "llp", "galaxy"]) for (const type of ["limited", "sol
 {
   const d = letter("gns", "limited", { dataTerms: { v: 4, idtaSignedOn: "2026-12-30" } });
   for (const t of [plain(buildLetterHtml(d)), docxText(await buildEngagementDocx(d))]) {
-    check("signed agreement named once, copy on request", count(t, "International Data Transfer Agreement") === 1 && t.includes("You can ask us for a copy at"));
+    check("signed agreements named once, copy on request", count(t, "International Data Transfer Agreement") === 1 && t.includes("data processing agreement") && t.includes("transfer risk assessment") && t.includes("a copy of the safeguards"));
   }
   check("stored version 4 terms read back", readDataTerms({ dataTerms: d.dataTerms })?.v === 4);
 }
 
-// Payroll: UK GDPR Article 28(3), point by point, and only where payroll is bought.
+// Data processing terms: UK GDPR Article 28(3), point by point, once, for every business client.
 {
-  const paye = letter("gns", "limited", { services: [{ id: "paye", name: "Payroll", price: 50 }] as LetterData["services"] });
   const need: Array<[string, RegExp]> = [
-    ["subject, duration, data", /for as long as we run your payroll.*bank and absence details/], ["written instructions", /only on your written instructions/],
+    ["subject, duration, data", /for as long as we do that work.*absence and transaction details/], ["written instructions", /only on your written instructions/],
     ["confidentiality", /bound to keep it confidential/], ["security", /keep it secure/], ["breach", /without undue delay if there is a personal data breach/],
-    ["requests and duties", /answer requests from your employees and to meet your own/], ["audits", /allow reasonable audits/], ["return or delete", /return or delete the data, as you choose/],
+    ["requests and duties", /answer requests from the people concerned and to meet your own/], ["audits", /allow reasonable audits/], ["return or delete", /return or delete the data, as you choose/],
     ["authorised helpers, notice and objection", /before adding or replacing one so that you can object/], ["same duties", /bound by the same duties, and we remain responsible/], ["unlawful instruction", /breaks data protection law/],
+    ["entitled, sensitive details", /entitled to give us this data.*trade union membership/],
   ];
-  for (const t of [plain(buildLetterHtml(paye)), docxText(await buildEngagementDocx(paye))]) need.forEach(([l, r]) => check(`payroll terms: ${l}`, r.test(t)));
-  // By default for every client who may have staff, once, and only as "if we run your payroll".
-  const terms = "For payroll, you are the data controller", onlyIf = "These terms apply only if we agree with you to run your payroll";
-  for (const type of ["limited", "llp", "sole_trader", "partnership", "individual", "btl"]) {
-    const business = type !== "individual" && type !== "btl";
-    const d = letter("gns", type);
+  const head = "These terms apply whenever we handle personal data on your behalf";
+  for (const type of ["limited", "llp", "sole_trader", "partnership", "individual", "btl"]) for (const payroll of [false, true]) {
+    const d = letter("gns", type, payroll ? { services: [{ id: "paye", name: "Payroll", price: 50 }] as LetterData["services"] } : {});
+    const expected = (type !== "individual" && type !== "btl") || payroll;
     for (const [kind, t] of [["online", plain(buildLetterHtml(d))], ["word", docxText(await buildEngagementDocx(d))]] as const) {
-      check(`payroll data terms by default: ${type}/${kind}`, count(t, terms) === (business ? 1 : 0) && count(t, onlyIf) === (business ? 1 : 0));
-      check(`payroll service itself not promised: ${type}/${kind}`, !t.includes("Payroll Services and Auto-Enrolment"));
+      const at = `${type}/${payroll ? "payroll" : "no payroll"}/${kind}`;
+      check(`data processing terms, once: ${at}`, count(t, head) === (expected ? 1 : 0) && (!expected || need.every(([, r]) => r.test(t))));
+      check(`payroll service only when bought: ${at}`, t.includes("Payroll Services and Auto-Enrolment") === payroll);
     }
   }
-  const bought = plain(buildLetterHtml(paye));
-  check("with payroll bought: terms once, in its schedule", count(bought, terms) === 1 && !bought.includes(onlyIf));
 }
 
 // Landlords are treated as consumers; the model form is there. Every version builds as a PDF.

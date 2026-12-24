@@ -20,17 +20,18 @@ export interface ServiceSchedule {
 }
 
 /**
- * Payroll is the one service where the client, not us, decides how the personal
- * data is used, so UK GDPR Article 28(3) requires these terms in the contract.
- * Each sentence covers a point the Article lists; none is optional.
+ * UK GDPR Article 28(3) requires these terms in the contract whenever we handle
+ * personal data for a client who decides how it is used: payroll above all, but
+ * also, for example, customers' details in their bookkeeping.
  */
-/** Clients who may have staff. Their letters carry the payroll data terms even before they buy payroll. */
-const MAY_EMPLOY = new Set(['limited', 'llp', 'sole_trader', 'partnership']);
+/** Businesses: they may hold other people's personal data. */
+const BUSINESS = new Set(['limited', 'llp', 'sole_trader', 'partnership']);
 
-const PAYROLL_DATA_TERMS = [
-  'For payroll, you are the data controller of your employees\' personal data and we are your data processor, for as long as we run your payroll. The data is their contact, pay, tax, National Insurance, pension, bank and absence details, used only to run your payroll.',
-  'We will use it only on your written instructions, including for any transfer outside the UK, unless the law requires otherwise, and will tell you if we think an instruction breaks data protection law. We will keep it secure, and everyone who handles it is bound to keep it confidential. We will tell you without undue delay if there is a personal data breach, and help you to answer requests from your employees and to meet your own data protection duties. We will give you the information you need to check that we are doing this, and allow reasonable audits. When we stop running your payroll we will return or delete the data, as you choose, unless the law requires us to keep it.',
-  'You authorise us to use the associated practices and company named in "Who will carry out the work", and our software providers. We will tell you before adding or replacing one so that you can object. Each is bound by the same duties, and we remain responsible to you for them.',
+const DATA_PROCESSING_TERMS = [
+  'These terms apply whenever we handle personal data on your behalf, for example your employees\' details for payroll or your customers\' details in your bookkeeping. You are then the data controller and we are your data processor, for as long as we do that work. The data is people\'s contact, pay, tax, pension, bank, absence and transaction details, as the work needs, used only to provide the services in this letter.',
+  'We will use it only on your written instructions, including for any transfer outside the UK, unless the law requires otherwise, and will tell you if we think an instruction breaks data protection law. We will keep it secure, and everyone who handles it is bound to keep it confidential. We will tell you without undue delay if there is a personal data breach, and help you to answer requests from the people concerned and to meet your own data protection duties. We will give you the information you need to check that we are doing this, and allow reasonable audits. When the work ends we will return or delete the data, as you choose, unless the law requires us to keep it.',
+  'You authorise us to use the associated practices and company named in "Who will carry out the work", and our IT and software providers. We will tell you before adding or replacing one so that you can object. Each is bound by the same duties, and we remain responsible to you for them.',
+  'You confirm that you are entitled to give us this data. Please tell us first if it includes sensitive details, such as health or trade union membership.',
 ];
 
 const p = (s: string) => `<p>${s}</p>`;
@@ -113,7 +114,7 @@ export const SERVICE_SCHEDULES: ServiceSchedule[] = [
       ]) +
       p(`You must notify us promptly of any employee benefit in kind or expense payments so that we can determine whether they are reportable and/or payrollable. You are responsible for ensuring that all information supplied to us for the operation of PAYE is correct.`) +
       `<h3>Data processing</h3>` +
-      (ctx.minimum ? PAYROLL_DATA_TERMS.map(p).join('') : p(`For the purposes of payroll services, we act as a data processor on your behalf (you remain the data controller). We will process employee personal data only on your documented instructions, keep it confidential, implement appropriate technical and organisational security measures, and assist you in responding to data subject access requests. On termination we will, at your direction, return or delete employee data unless we are required by law or regulation to retain it.`)) +
+      (ctx.minimum ? p('We handle your employees\' personal data under the data processing terms at the end of these schedules.') : p(`For the purposes of payroll services, we act as a data processor on your behalf (you remain the data controller). We will process employee personal data only on your documented instructions, keep it confidential, implement appropriate technical and organisational security measures, and assist you in responding to data subject access requests. On termination we will, at your direction, return or delete employee data unless we are required by law or regulation to retain it.`)) +
       ourRes +
       p(`We will process the payroll for each pay period from the information you provide; produce payslips for each employee; calculate PAYE, National Insurance, student loan and pension deductions; submit Real Time Information (RTI) Full Payment Submissions (FPS) to HMRC on or before each pay day; submit Employer Payment Summaries (EPS) where required; advise you of amounts payable to HMRC and due dates; deal with starters and leavers (including forms P45); and prepare forms P60 for employees at the year end.`) +
       `<h3>Benefits in kind — P11D and Class 1A NIC</h3>` +
@@ -247,9 +248,8 @@ export function buildSchedulesHtml(opts: {
   const ctx = { firmName: opts.firmName, regBody: opts.regBody, minimum: opts.minimum };
   const selected = SERVICE_SCHEDULES.filter((s) => opts.serviceIds.includes(s.id));
   const schedules = [...selected, ...(opts.hasOneoff || selected.length === 0 ? [ADHOC_SCHEDULE] : [])];
-  // With payroll these sit in its schedule; without it, they are here in case it is added later.
-  const payrollTerms = opts.minimum && MAY_EMPLOY.has(opts.clientType ?? 'limited') && !opts.serviceIds.includes('paye')
-    ? `\n  <h2>Payroll data terms</h2>\n  ${p('These terms apply only if we agree with you to run your payroll, now or later.')}${PAYROLL_DATA_TERMS.map(p).join('')}`
+  const processing = opts.minimum && (BUSINESS.has(opts.clientType ?? 'limited') || opts.serviceIds.includes('paye'))
+    ? `\n  <h2>Data processing terms</h2>\n  ${DATA_PROCESSING_TERMS.map(p).join('')}`
     : '';
 
   return schedules
@@ -260,5 +260,5 @@ export function buildSchedulesHtml(opts: {
   ${s.html(ctx)}
   </div>`
     )
-    .join('\n') + payrollTerms;
+    .join('\n') + processing;
 }

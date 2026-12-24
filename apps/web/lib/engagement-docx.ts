@@ -18,7 +18,7 @@ import { renderVars, templateDef } from "./email-templates-lib";
 import { buildSchedulesHtml } from "./service-schedules";
 import { buildTermsOfBusinessHtml, buildPrivacyNoticeHtml } from "./terms-of-business";
 import { fmtGBP as gbp } from "./format";
-import { isMinimum, rightToCancel, whoDoesTheWork, type Clause } from "./letter-clauses";
+import { identityChecks, isMinimum, rightToCancel, whoDoesTheWork, type Clause } from "./letter-clauses";
 import { adviceFeeLines, adviceTotal, adviceTitle, adviceIntroHtml, advicePaymentText, adviceScheduleHtml, adviceAcceptanceText } from "./letter-advice";
 
 const escHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -187,6 +187,7 @@ export async function buildEngagementDocx(input: LetterData): Promise<Buffer> {
 
   // Who does the work: the three practices share staff, offices and systems (lib/letter-clauses.ts).
   body.push(...blocksToParagraphs(clauseHtml(whoDoesTheWork(f, d.dataTerms))));
+  if (isMinimum(d.dataTerms)) body.push(...blocksToParagraphs(clauseHtml(identityChecks(f, d.clientType, d.dataTerms))));
   const cancel = rightToCancel(f, d.clientType, d.dataTerms);
   if (cancel) body.push(...blocksToParagraphs(clauseHtml(cancel)));
   const workDescription = (d.workDescription ?? "").trim();

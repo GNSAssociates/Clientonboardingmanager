@@ -66,7 +66,7 @@ export function buildTermsOfBusinessHtml(opts: {
 
   <h3>7. Fees and payment terms</h3>
   <p>Our fees may depend not only upon the time spent on your affairs, but also on the level of skill and responsibility and the importance and value of the advice we provide, as well as the level of risk.</p>
-  <p>If we provide you with an estimate of our fees for any specific work, the estimate will not be contractually binding unless we explicitly state that will be the case.</p>
+  ${minimum ? '<p>We will tell you in writing before our fees change.</p>\n  ' : ''}<p>If we provide you with an estimate of our fees for any specific work, the estimate will not be contractually binding unless we explicitly state that will be the case.</p>
   <p>In some cases, you may be entitled to assistance with your professional fees, particularly in relation to any investigation into your tax affairs by HMRC. Assistance may be provided through insurance policies you hold or via membership of a professional or trade body. You will remain liable for our fees regardless of whether all or part are liable to be paid by your insurers.</p>
   <p>Unless otherwise agreed, our fees do not include the costs of any third party, counsel or other professional fees. If these costs are incurred to fulfil our engagement, such necessary additional charges may be payable by you.</p>
   <p>We reserve the right to charge interest on late-paid invoices at the rate of 8% above bank base rates under the Late Payment of Commercial Debts (Interest) Act 1998. We also reserve the right to suspend our services or to cease to act for you, having given written notice, if payment of any fees is unduly delayed. We intend to exercise these rights only if it is fair and reasonable to do so.</p>

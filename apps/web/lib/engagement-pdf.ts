@@ -975,8 +975,8 @@ export async function buildEngagementPdf(input: EngagementPdfInput): Promise<Buf
   heading3("(c) Other services — contact preferences");
   text("From time to time we would like to contact you with details of other services we provide. Your chosen contact preferences are recorded in the acceptance section of this contract.", { gap: 8 });
 
-  if (!minimum) clause(identityChecks(f), 2);
-  else if (cancel) clause(cancel, 2);
+  clause(identityChecks(f, d.clientType, d.dataTerms), 2);
+  if (cancel) clause(cancel, 2);
 
   /* Terms agreed with this client specifically, immediately before the
      agreement clause — the same position as in the HTML letter, so the two

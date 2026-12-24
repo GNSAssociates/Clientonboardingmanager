@@ -59,7 +59,8 @@ export interface DataTerms {
   /**
    * 2 = letters issued on the morning of 24 Dec 2026 only; 3 = the partners' own Nepal paragraph;
    * 4 = the required minimum, said once: "Who will carry out the work" in the letter and the
-   * privacy notice for the rest. The data and identity clauses that repeated them are dropped.
+   * privacy notice for the rest, a short identity clause, and data processing terms for business
+   * clients. Follows the AML/GDPR consultant's templates (Nov 2026) in calmer words.
    */
   v: 2 | 3 | 4;
   /** The day the ICO's International Data Transfer Agreement was signed. Absent = not signed, and the letter must not claim it. */
@@ -81,7 +82,7 @@ export function readDataTerms(meta: unknown): DataTerms | undefined {
   return t?.v === 2 || t?.v === 3 || t?.v === 4 ? t : undefined;
 }
 
-/** Version 4 letters: only what the law requires a client to be told. */
+/** Version 4 letters. */
 export const isMinimum = (terms?: DataTerms): boolean => terms?.v === 4;
 
 const ukDate = (iso: string) =>
@@ -96,7 +97,7 @@ const ukDate = (iso: string) =>
 export function transferSafeguardText(terms: DataTerms, email: string): string {
   if (terms.v === 4) {
     return terms.idtaSignedOn
-      ? `Your personal data is protected there by the International Data Transfer Agreement issued by the Information Commissioner's Office. You can ask us for a copy at ${email}.`
+      ? `This is covered by a data processing agreement, the Information Commissioner's International Data Transfer Agreement and a transfer risk assessment. You can ask us for a copy of the safeguards at ${email}.`
       : "";
   }
   if (terms.v === 3) {
@@ -233,8 +234,18 @@ export function rightToCancel(firm: FirmConfig, clientType?: string, terms?: Dat
 }
 
 /** Clause 3: printed after the Data Protection section, before the specific terms and the agreement. */
-export function identityChecks(firm: FirmConfig): Clause {
+export function identityChecks(firm: FirmConfig, clientType?: string, terms?: DataTerms): Clause {
   const us = contracting(firm);
+  if (isMinimum(terms)) {
+    const onRegister = ["limited", "llp"].includes(clientType ?? "limited");
+    return {
+      heading: "Identity checks",
+      paras: [
+        { text: `Like all UK accountancy firms, we must check the identity of our clients${clientType === "individual" ? "" : ", and of anyone who owns or controls the business,"} before we start work, and review these checks from time to time. We may ask you for documents and information, and can start or continue work only once we have them.${onRegister ? " If the details you give us differ from the Companies House register, we may have to let Companies House know." : ""}` },
+        { text: "Occasionally the law may require us to report certain matters or to pause our work, and we may not be able to discuss this with you." },
+      ],
+    };
+  }
   return {
     heading: "Identity checks",
     paras: [
