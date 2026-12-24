@@ -41,11 +41,11 @@ export async function loadCompliance(): Promise<FirmCompliance[]> {
 export async function currentDataTerms(firmSlug: string): Promise<DataTerms> {
   try {
     const c = (await loadCompliance()).find((x) => x.firm === getFirm(firmSlug).slug);
-    if (!c) return { v: 4 };
+    if (!c) return { v: 5 };
     const paperwork = safeguardsGap(c).filter((g) => g !== "ico").length === 0;
-    return { v: 4, ...(paperwork && c.idtaSignedOn ? { idtaSignedOn: c.idtaSignedOn } : {}), ...(c.icoNumber ? { icoNumber: c.icoNumber } : {}) };
+    return { v: 5, ...(paperwork && c.idtaSignedOn ? { idtaSignedOn: c.idtaSignedOn } : {}), ...(c.icoNumber ? { icoNumber: c.icoNumber } : {}) };
   } catch (e) {
     console.error("data transfer record not read; the letter names the transfer agreement only:", e);
-    return { v: 4 };
+    return { v: 5 };
   }
 }

@@ -63,8 +63,9 @@ export interface DataTerms {
    * 4 = the required minimum, said once: "Who will carry out the work" in the letter and the
    * privacy notice for the rest, a short identity clause, and data processing terms for business
    * clients. Follows the AML/GDPR consultant's templates (Nov 2026) in calmer words.
+   * 5 = version 4 without "cannot download or copy": staff in Nepal have logins to this app, which allows downloads.
    */
-  v: 2 | 3 | 4;
+  v: 2 | 3 | 4 | 5;
   /** The day the ICO's International Data Transfer Agreement was signed, once all three documents are recorded. Before version 4, absent = the letter must not claim it. */
   idtaSignedOn?: string;
   /** ICO number recorded in the Engagement Hub, for a practice whose settings have none. */
@@ -81,11 +82,11 @@ export function gdprName(terms?: DataTerms): { full: string; short: string } {
 /** The terms stored on an issued letter, or undefined for an older letter. */
 export function readDataTerms(meta: unknown): DataTerms | undefined {
   const t = (meta as { dataTerms?: DataTerms } | null | undefined)?.dataTerms;
-  return t?.v === 2 || t?.v === 3 || t?.v === 4 ? t : undefined;
+  return t?.v === 2 || t?.v === 3 || t?.v === 4 || t?.v === 5 ? t : undefined;
 }
 
-/** Version 4 letters. */
-export const isMinimum = (terms?: DataTerms): boolean => terms?.v === 4;
+/** Version 4 letters and later. */
+export const isMinimum = (terms?: DataTerms): boolean => terms?.v === 4 || terms?.v === 5;
 
 const ukDate = (iso: string) =>
   new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
@@ -97,7 +98,7 @@ const ukDate = (iso: string) =>
  * Empty until the agreement is signed: a letter never claims it early.
  */
 export function transferSafeguardText(terms: DataTerms, email: string): string {
-  if (terms.v === 4) {
+  if (terms.v === 4 || terms.v === 5) {
     // The partners confirmed on 24 Dec 2026 that all three practices have signed the transfer agreement.
     // The other two documents are named only once recorded in the Engagement Hub.
     return terms.idtaSignedOn
@@ -149,7 +150,7 @@ export function whoDoesTheWork(firm: FirmConfig, terms?: DataTerms): Clause {
     return {
       heading: "Who will carry out the work",
       paras: [{
-        text: `Your engagement is with ${us}, which is responsible to you for all the work. We share staff, offices, servers, software and other resources with our associated practices, ${andList(others)}, and with our associated company in Nepal, ${NEPAL_COMPANY}, so their staff may work on your affairs. Access is through a secure VPN with multi-factor authentication, and each practice's records are kept separate. Our team in Nepal are named, trained staff who cannot download or copy your information.`,
+        text: `Your engagement is with ${us}, which is responsible to you for all the work. We share staff, offices, servers, software and other resources with our associated practices, ${andList(others)}, and with our associated company in Nepal, ${NEPAL_COMPANY}, so their staff may work on your affairs. Access is through a secure VPN with multi-factor authentication, and each practice's records are kept separate. Our team in Nepal are named, trained staff who ${terms?.v === 4 ? "cannot download or copy your information" : "may use your information only to do your work"}.`,
       }],
     };
   }

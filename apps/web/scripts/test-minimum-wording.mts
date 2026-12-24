@@ -36,7 +36,7 @@ function docxText(buf: Buffer): string {
 const letter = (firm: string, clientType: string, over: Partial<LetterData> = {}): LetterData => ({
   firm: FIRMS[firm]!, companyName: "Sample", clientType, dateStr: "24 December 2026", customFees: [],
   services: [{ id: "self_assessment", name: "Self-Assessment", price: 50 }] as LetterData["services"],
-  dataTerms: { v: 4 }, ...over,
+  dataTerms: { v: 5 }, ...over,
 });
 
 for (const firm of ["gns", "llp", "galaxy"]) for (const type of ["limited", "sole_trader", "individual"]) {
@@ -47,7 +47,7 @@ for (const firm of ["gns", "llp", "galaxy"]) for (const type of ["limited", "sol
     check(`${at}: Nepal company by its right name, never the old one`, t.includes("G.N.S. Associates Pvt. Ltd.") && !t.includes("GNS Associates Private Limited"));
     check(`${at}: both other practices named`, otherPractices(f.legalName).every((n) => t.includes(n)));
     check(`${at}: shared resources and security said once`, count(t, "We share staff, offices, servers, software and other resources") === 1 && count(t, "a secure VPN with multi-factor authentication") === 1);
-    check(`${at}: Nepal in two places only (who does the work, transfer); staff controls once`, count(t, "Nepal") === 3 && count(t, "named, trained staff who cannot download or copy your information") === 1);
+    check(`${at}: Nepal in two places only (who does the work, transfer); staff controls once`, count(t, "Nepal") === 3 && count(t, "named, trained staff who may use your information only to do your work") === 1 && !t.includes("cannot download"));
     check(`${at}: signed transfer agreement named once, no date, others not claimed`, count(t, "a signed International Data Transfer Agreement") === 1 && !/transfer risk assessment|covered by a data processing agreement|signed (on|with that company on) \d/.test(t));
     check(`${at}: ACCA named as supervisor once`, count(t, "We carry out these checks in the UK and are supervised for this by the Association of Chartered Certified Accountants (ACCA)") === 1);
     // UK GDPR Article 13
@@ -65,11 +65,12 @@ for (const firm of ["gns", "llp", "galaxy"]) for (const type of ["limited", "sol
 
 // Once all three agreements are recorded, the safeguard is named and a copy offered.
 {
-  const d = letter("gns", "limited", { dataTerms: { v: 4, idtaSignedOn: "2026-12-30" } });
+  const d = letter("gns", "limited", { dataTerms: { v: 5, idtaSignedOn: "2026-12-30" } });
   for (const t of [plain(buildLetterHtml(d)), docxText(await buildEngagementDocx(d))]) {
     check("signed agreements named once, copy on request", count(t, "International Data Transfer Agreement") === 1 && t.includes("data processing agreement") && t.includes("transfer risk assessment") && t.includes("a copy of the safeguards"));
   }
-  check("stored version 4 terms read back", readDataTerms({ dataTerms: d.dataTerms })?.v === 4);
+  check("stored version 5 terms read back", readDataTerms({ dataTerms: d.dataTerms })?.v === 5);
+  check("a version 4 letter keeps the sentence it was sent with", plain(buildLetterHtml(letter("gns", "limited", { dataTerms: { v: 4 } }))).includes("cannot download or copy your information"));
 }
 
 // Data processing terms: UK GDPR Article 28(3), point by point, once, for every business client.
