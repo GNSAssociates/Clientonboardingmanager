@@ -54,7 +54,8 @@ export const RETENTION_YEARS = 6;
  * No dataTerms = a letter from before 24 Dec 2026, which keeps its old wording.
  */
 export interface DataTerms {
-  v: 2;
+  /** 2 = letters issued on the morning of 24 Dec 2026 only; 3 = the partners' own Nepal paragraph. */
+  v: 2 | 3;
   /** The day the ICO's International Data Transfer Agreement was signed. Absent = not signed, and the letter must not claim it. */
   idtaSignedOn?: string;
   /** ICO number recorded in the Engagement Hub, for a practice whose settings have none. */
@@ -64,7 +65,7 @@ export interface DataTerms {
 /** The terms stored on an issued letter, or undefined for an older letter. */
 export function readDataTerms(meta: unknown): DataTerms | undefined {
   const t = (meta as { dataTerms?: DataTerms } | null | undefined)?.dataTerms;
-  return t?.v === 2 ? t : undefined;
+  return t?.v === 2 || t?.v === 3 ? t : undefined;
 }
 
 const ukDate = (iso: string) =>
@@ -73,9 +74,15 @@ const ukDate = (iso: string) =>
 /**
  * The transfer statement UK GDPR Article 13(1)(f) requires: whether the country
  * is approved by UK regulations, the safeguard relied on, and how to get a copy.
- * Printed in the letter's data clause and again in the privacy notice.
+ * Printed in the privacy notice (version 2 letters: in the data clause too).
+ * Empty until the agreement is signed: a letter never claims it early.
  */
 export function transferSafeguardText(terms: DataTerms, email: string): string {
+  if (terms.v === 3) {
+    return terms.idtaSignedOn
+      ? `Nepal is not covered by UK adequacy regulations, so this access is protected by the International Data Transfer Agreement issued by the Information Commissioner's Office. You can ask for a copy at ${email}.`
+      : "";
+  }
   const lead = "The UK government has not made regulations approving transfers of personal data to Nepal, so UK law requires a written safeguard.";
   return terms.idtaSignedOn
     ? `${lead} We use the International Data Transfer Agreement issued by the Information Commissioner's Office, which we signed with that company on ${ukDate(terms.idtaSignedOn)}, together with a written assessment of the risks. You can ask for a copy at ${email}.`
@@ -125,6 +132,9 @@ export function whoDoesTheWork(firm: FirmConfig): Clause {
   };
 }
 
+/** The partners' own wording (24 Dec 2026), the same as in the privacy notice. */
+export const NEPAL_WORK = `Some of the work we carry out for you is performed outside the UK. Our operations team at ${ASSOCIATED_COMPANY} in Kathmandu, Nepal — a separate company that works solely on our instructions and for no other purpose — accesses our systems remotely in order to process client records.`;
+
 /** Clause 2: printed inside "Data Protection", after the privacy-notice paragraph. */
 export function howWeLookAfterYourData(firm: FirmConfig, terms?: DataTerms): Clause {
   const us = contracting(firm);
@@ -148,7 +158,7 @@ export function howWeLookAfterYourData(firm: FirmConfig, terms?: DataTerms): Cla
         },
         {
           lead: "Work carried out in Nepal.",
-          text: `${ASSOCIATED_COMPANY} is based in Nepal. Its team opens our systems from there to work on your records, only on our instructions. ${transferSafeguardText(terms, firm.email)}`,
+          text: terms.v === 3 ? NEPAL_WORK : `${ASSOCIATED_COMPANY} is based in Nepal. Its team opens our systems from there to work on your records, only on our instructions. ${transferSafeguardText(terms, firm.email)}`,
         },
       ] : [
         {

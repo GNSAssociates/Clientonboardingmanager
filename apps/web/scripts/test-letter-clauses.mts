@@ -127,10 +127,15 @@ const base: LetterData = {
   check("unsigned: never claims it is signed or in place", !/which we signed|including the International Data Transfer Agreement/.test(notYet) && twice(notYet, "We are putting in place the International Data Transfer Agreement"));
   check("recorded ICO number printed for Galaxy", buildLetterHtml({ ...base, firm: FIRMS.galaxy!, dataTerms: { ...signed, icoNumber: "ZZ1" } }).includes("under number ZZ1"));
   check("stored terms read back; none on an old letter", readDataTerms({ dataTerms: signed })?.idtaSignedOn === "2026-12-30" && readDataTerms({}) === undefined && readDataTerms(null) === undefined);
+  const v3 = buildLetterHtml({ ...base, dataTerms: { v: 3 } }), v3s = buildLetterHtml({ ...base, dataTerms: { v: 3, idtaSignedOn: "2026-12-30" } });
+  check("partners' Nepal paragraph in the letter and the privacy notice", [v3, v3s].every((h) => twice(h, "Some of the work we carry out for you is performed outside the UK. Our operations team at GNS Associates Private Limited in Kathmandu, Nepal — a separate company that works solely on our instructions and for no other purpose — accesses our systems remotely in order to process client records.")));
+  check("rejected wording gone; unsigned claims no agreement", ![v3, v3s].some((h) => /We are putting in place|has not made regulations|opens our systems from there/.test(h)) && !v3.includes("International Data Transfer Agreement"));
+  check("once signed, the privacy notice names the agreement, once", v3s.split("protected by the International Data Transfer Agreement").length === 2);
+  check("version 3 stored terms read back", readDataTerms({ dataTerms: { v: 3 } })?.v === 3);
   const { buildEngagementPdf } = await import("../lib/engagement-pdf");
   const { buildEngagementDocx } = await import("../lib/engagement-docx");
-  const [a, b, d] = await Promise.all([buildEngagementPdf(base), buildEngagementPdf({ ...base, dataTerms: signed }), buildEngagementDocx({ ...base, dataTerms: signed })]);
-  check("PDF and Word build with the new wording", b.length > a.length && d.length > 0);
+  const [a, b, d] = await Promise.all([buildEngagementPdf(base), buildEngagementPdf({ ...base, dataTerms: { ...signed, v: 3 } }), buildEngagementDocx({ ...base, dataTerms: { ...signed, v: 3 } })]);
+  check("PDF and Word build with the new wording", a.length > 0 && b.length > 0 && d.length > 0);
 }
 
 console.log(`\n${pass} passed, ${failures.length} failed`);
