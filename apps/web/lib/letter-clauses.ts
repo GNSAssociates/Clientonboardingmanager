@@ -149,7 +149,7 @@ export function whoDoesTheWork(firm: FirmConfig, terms?: DataTerms): Clause {
     return {
       heading: "Who will carry out the work",
       paras: [{
-        text: `Your engagement is with ${us}, which is responsible to you for all the work. We share staff, offices, servers, software and other resources with our associated practices, ${andList(others)}, and with our associated company in Nepal, ${NEPAL_COMPANY}, so their staff may work on your affairs. Access is through a secure VPN with multi-factor authentication, and each practice's records are kept separate.`,
+        text: `Your engagement is with ${us}, which is responsible to you for all the work. We share staff, offices, servers, software and other resources with our associated practices, ${andList(others)}, and with our associated company in Nepal, ${NEPAL_COMPANY}, so their staff may work on your affairs. Access is through a secure VPN with multi-factor authentication, and each practice's records are kept separate. Our team in Nepal are named, trained staff who cannot download or copy your information.`,
       }],
     };
   }
@@ -245,7 +245,7 @@ export function identityChecks(firm: FirmConfig, clientType?: string, terms?: Da
     return {
       heading: "Identity checks",
       paras: [
-        { text: `Like all UK accountancy firms, we must check the identity of our clients${clientType === "individual" ? "" : ", and of anyone who owns or controls the business,"} before we start work, and review these checks from time to time. We may ask you for documents and information, and can start or continue work only once we have them. We are supervised for this by ${AML_SUPERVISOR}.${onRegister ? " If the details you give us differ from the Companies House register, we may have to let Companies House know." : ""}` },
+        { text: `Like all UK accountancy firms, we must check the identity of our clients${clientType === "individual" ? "" : ", and of anyone who owns or controls the business,"} before we start work, and review these checks from time to time. We may ask you for documents and information, and can start or continue work only once we have them. We carry out these checks in the UK and are supervised for this by ${AML_SUPERVISOR}.${onRegister ? " If the details you give us differ from the Companies House register, we may have to let Companies House know." : ""}` },
         { text: "Occasionally the law may require us to report certain matters or to pause our work, and we may not be able to discuss this with you." },
       ],
     };
