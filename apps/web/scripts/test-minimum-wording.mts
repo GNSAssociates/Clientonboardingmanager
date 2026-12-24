@@ -10,6 +10,7 @@ import { buildLetterHtml, type LetterData } from "../lib/letter-html";
 import { buildEngagementDocx } from "../lib/engagement-docx";
 import { buildEngagementPdf } from "../lib/engagement-pdf";
 import { otherPractices, readDataTerms } from "../lib/letter-clauses";
+import { HUB_SERVICES } from "../lib/hub-rules";
 
 let pass = 0;
 const failures: string[] = [];
@@ -36,7 +37,7 @@ function docxText(buf: Buffer): string {
 const letter = (firm: string, clientType: string, over: Partial<LetterData> = {}): LetterData => ({
   firm: FIRMS[firm]!, companyName: "Sample", clientType, dateStr: "24 December 2026", customFees: [],
   services: [{ id: "self_assessment", name: "Self-Assessment", price: 50 }] as LetterData["services"],
-  dataTerms: { v: 5 }, ...over,
+  dataTerms: { v: 6 }, ...over,
 });
 
 for (const firm of ["gns", "llp", "galaxy"]) for (const type of ["limited", "sole_trader", "individual"]) {
@@ -99,6 +100,27 @@ check("landlord: right to cancel with the form", /I give notice that I cancel my
 for (const type of ["limited", "individual"]) check(`PDF builds: ${type}`, (await buildEngagementPdf(letter("llp", type))).length > 10_000);
 
 // Earlier letters keep their sections.
+// Every service that can be ticked prints its own section, in all three copies; letters already sent do not change.
+const SECTIONS: Record<string, string> = {
+  annual_accounts: "Preparation of Statutory Financial Statements", bookkeeping_vat: "Bookkeeping and VAT Returns", paye: "Payroll Services",
+  cis: "Construction Industry Scheme (CIS)", self_assessment: "Personal Self-Assessment Tax Returns", confirmation_statement: "Company Secretarial",
+  management_fees: "Management Accounts and Advisory Support", registered_office: "Registered Office Address Service", software_subscription: "— Software Subscription",
+};
+check("the section list covers every service on offer", HUB_SERVICES.every((s) => s.id in SECTIONS));
+for (const firm of ["gns", "llp", "galaxy"]) for (const [id, title] of Object.entries(SECTIONS)) {
+  const services = [{ id, name: "x", price: 5 }] as LetterData["services"];
+  const now = letter(firm, "limited", { services }), sent = letter(firm, "limited", { services, dataTerms: { v: 5 } });
+  const html = plain(buildLetterHtml(now)), word = docxText(await buildEngagementDocx(now));
+  const pdf = await buildEngagementPdf(now), pdfSent = await buildEngagementPdf(sent);
+  for (const [copy, text] of [["online", html], ["Word", word]] as const) {
+    check(`${firm} ${copy}: ${id} prints its section`, text.includes(title));
+    check(`${firm} ${copy}: ${id} alone prints no other service's section`, Object.entries(SECTIONS).every(([o, t]) => o === id || !text.includes(`Schedule A ${t}`) && !text.includes("Schedule B —")) && !text.includes("Ad-hoc, Catch-up and One-off Services"));
+  }
+  const added = ["management_fees", "software_subscription"].includes(id);
+  check(`${firm}: ${id} on a letter already sent ${added ? "keeps its old section" : "is unchanged"}`, plain(buildLetterHtml(sent)).includes("Schedule A — Ad-hoc") === added);
+  check(`${firm} PDF: ${id} ${added ? "changes" : "same length"} from version 5`, (Math.abs(pdf.length - pdfSent.length) > 50) === added);
+}
+
 const old = plain(buildLetterHtml(letter("gns", "individual", { dataTerms: undefined })));
 check("older letter keeps its clauses", old.includes("How we look after your information") && old.includes("Like all UK accountancy firms") && !old.includes("You can cancel this agreement"));
 

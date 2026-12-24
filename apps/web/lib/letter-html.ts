@@ -10,7 +10,7 @@
  *   - the signed copy (this HTML + e-signature audit certificate appended)
  */
 import type { FirmConfig } from './firms';
-import { whoDoesTheWork, howWeLookAfterYourData, gdprName, identityChecks, isMinimum, rightToCancel, type Clause, type DataTerms } from './letter-clauses';
+import { whoDoesTheWork, howWeLookAfterYourData, gdprName, hasAllSchedules, identityChecks, isMinimum, rightToCancel, type Clause, type DataTerms } from './letter-clauses';
 import { adviceFeeLines, adviceTotal, adviceTitle, adviceIntroHtml, advicePaymentText, adviceBasisHtml, adviceScheduleHtml, adviceAcceptanceText } from './letter-advice';
 import { GNS_LOGO_DATA_URI, GNS_SIGNATURE_DATA_URI } from './brand-assets';
 import { SG_SIGNATURE_DATA_URI } from './sg-signature';
@@ -364,6 +364,7 @@ export function buildLetterHtml(d: LetterData): string {
   const cancel = rightToCancel(f, d.clientType, d.dataTerms);
   const schedulesHtml = buildSchedulesHtml({
     minimum,
+    allSchedules: hasAllSchedules(d.dataTerms),
     clientType: d.clientType,
     serviceIds: monthlyIds,
     hasOneoff: oneoff.length > 0 || customOneoff.length > 0,

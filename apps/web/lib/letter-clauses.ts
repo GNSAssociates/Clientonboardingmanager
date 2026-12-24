@@ -64,8 +64,9 @@ export interface DataTerms {
    * privacy notice for the rest, a short identity clause, and data processing terms for business
    * clients. Follows the AML/GDPR consultant's templates (Nov 2026) in calmer words.
    * 5 = version 4 without "cannot download or copy": staff in Nepal do download, but on the UK server only (partners, 24 Dec 2026).
+   * 6 = version 5 with a schedule for every service that can be ticked (Management Accounts and Software Subscription had none).
    */
-  v: 2 | 3 | 4 | 5;
+  v: 2 | 3 | 4 | 5 | 6;
   /** The day the ICO's International Data Transfer Agreement was signed, once all three documents are recorded. Before version 4, absent = the letter must not claim it. */
   idtaSignedOn?: string;
   /** ICO number recorded in the Engagement Hub, for a practice whose settings have none. */
@@ -82,11 +83,14 @@ export function gdprName(terms?: DataTerms): { full: string; short: string } {
 /** The terms stored on an issued letter, or undefined for an older letter. */
 export function readDataTerms(meta: unknown): DataTerms | undefined {
   const t = (meta as { dataTerms?: DataTerms } | null | undefined)?.dataTerms;
-  return t?.v === 2 || t?.v === 3 || t?.v === 4 || t?.v === 5 ? t : undefined;
+  return t?.v === 2 || t?.v === 3 || t?.v === 4 || t?.v === 5 || t?.v === 6 ? t : undefined;
 }
 
 /** Version 4 letters and later. */
-export const isMinimum = (terms?: DataTerms): boolean => terms?.v === 4 || terms?.v === 5;
+export const isMinimum = (terms?: DataTerms): boolean => (terms?.v ?? 0) >= 4;
+
+/** Letters that print a schedule for every ticked service (version 6 on). */
+export const hasAllSchedules = (terms?: DataTerms): boolean => (terms?.v ?? 0) >= 6;
 
 const ukDate = (iso: string) =>
   new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
@@ -98,7 +102,7 @@ const ukDate = (iso: string) =>
  * Empty until the agreement is signed: a letter never claims it early.
  */
 export function transferSafeguardText(terms: DataTerms, email: string): string {
-  if (terms.v === 4 || terms.v === 5) {
+  if (terms.v >= 4) {
     // The partners confirmed on 24 Dec 2026 that all three practices have signed the transfer agreement.
     // The other two documents are named only once recorded in the Engagement Hub.
     return terms.idtaSignedOn

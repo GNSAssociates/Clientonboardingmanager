@@ -15,6 +15,8 @@
 export interface ServiceSchedule {
   id: string;
   title: string;
+  /** Added with version 6 letters; older letters keep the sections they were sent with. */
+  fromVersion6?: true;
   /** HTML body — uses the letter engine's h3/p/ul styling */
   html: (ctx: { firmName: string; regBody: string; minimum?: boolean }) => string;
 }
@@ -198,6 +200,18 @@ export const SERVICE_SCHEDULES: ServiceSchedule[] = [
       p(`Where instructed, we will also file notification of changes to officers, registered office, share capital and PSC details with Companies House. Such additional filings are charged as set out in Annex A unless otherwise agreed.`),
   },
   {
+    id: 'management_fees',
+    title: 'Management Accounts and Advisory Support',
+    fromVersion6: true,
+    html: () =>
+      yourRes +
+      p(`You are responsible for giving us complete and accurate records and information in good time for each set of management accounts, and for telling us about anything unusual or significant in the period. Decisions about the business remain yours.`) +
+      p(`Management accounts are for your own use in running the business. Please speak to us first if you would like to share them with anyone else, such as a lender or investor.`) +
+      ourRes +
+      p(`We will prepare management accounts at the intervals agreed with you, from the records and explanations you provide, and give you ongoing management and advisory support as agreed.`) +
+      p(`Management accounts are not audited, may include estimates, and may differ from your year-end accounts. We will agree the scope and fee with you before starting any additional project work.`),
+  },
+  {
     id: 'registered_office',
     title: 'Registered Office Address Service',
     html: ({ firmName }) =>
@@ -208,6 +222,14 @@ export const SERVICE_SCHEDULES: ServiceSchedule[] = [
     title: 'Cloud Accounting Software Subscription (QuickBooks)',
     html: () =>
       p(`We will provide and administer a QuickBooks Online subscription for the company under our firm's wholesale agreement, including initial setup of the company file, user access for you and your team, and routine support with using the software. The subscription is charged monthly as shown in this contract and may be adjusted if the software provider changes its pricing. Your accounting data remains yours: on termination of this engagement we will, at your request, transfer the subscription to you or provide a full export of your data before access ceases.`),
+  },
+  {
+    id: 'software_subscription',
+    title: 'Software Subscription',
+    fromVersion6: true,
+    html: () =>
+      p(`We will arrange and administer the software subscription shown in this contract, including initial setup, access for you and your team, and routine support with using the software. The subscription is charged as shown in this contract and may be adjusted if the software provider changes its pricing; we will tell you in writing before this happens. Your use of the software is also subject to the provider's own terms.`) +
+      p(`Your data remains yours. When this engagement ends we will, at your request, transfer the subscription to you where the provider allows it, or give you an export of your data before access ends.`),
   },
 ];
 
@@ -244,9 +266,11 @@ export function buildSchedulesHtml(opts: {
   /** Version 4 letters (lib/letter-clauses.ts). */
   minimum?: boolean;
   clientType?: string;
+  /** Version 6 letters: every ticked service has its own section. */
+  allSchedules?: boolean;
 }): string {
   const ctx = { firmName: opts.firmName, regBody: opts.regBody, minimum: opts.minimum };
-  const selected = SERVICE_SCHEDULES.filter((s) => opts.serviceIds.includes(s.id));
+  const selected = SERVICE_SCHEDULES.filter((s) => opts.serviceIds.includes(s.id) && (opts.allSchedules || !s.fromVersion6));
   const schedules = [...selected, ...(opts.hasOneoff || selected.length === 0 ? [ADHOC_SCHEDULE] : [])];
   const processing = opts.minimum && (BUSINESS.has(opts.clientType ?? 'limited') || opts.serviceIds.includes('paye'))
     ? `\n  <h2>Data processing terms</h2>\n  ${DATA_PROCESSING_TERMS.map(p).join('')}`

@@ -35,7 +35,7 @@ import {
   type AuditData,
 } from "./letter-html";
 import { renderVars, templateDef } from "./email-templates-lib";
-import { whoDoesTheWork, howWeLookAfterYourData, gdprName, identityChecks, isMinimum, rightToCancel, type Clause } from "./letter-clauses";
+import { whoDoesTheWork, howWeLookAfterYourData, gdprName, hasAllSchedules, identityChecks, isMinimum, rightToCancel, type Clause } from "./letter-clauses";
 import { buildSchedulesHtml } from "./service-schedules";
 import { buildTermsOfBusinessHtml, buildPrivacyNoticeHtml } from "./terms-of-business";
 import { GNS_LOGO_DATA_URI, GNS_SIGNATURE_DATA_URI } from "./brand-assets";
@@ -352,6 +352,7 @@ export async function buildEngagementPdf(input: EngagementPdfInput): Promise<Buf
   const cancel = rightToCancel(f, d.clientType, d.dataTerms);
   const schedulesHtml = buildSchedulesHtml({
     minimum,
+    allSchedules: hasAllSchedules(d.dataTerms),
     clientType: d.clientType,
     serviceIds: monthlyIds,
     hasOneoff: oneoff.length > 0 || customFees.length > 0,
