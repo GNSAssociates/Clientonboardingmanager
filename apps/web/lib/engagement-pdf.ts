@@ -345,7 +345,7 @@ export async function buildEngagementPdf(input: EngagementPdfInput): Promise<Buf
 
   const monthlyIds = monthly.map((s) => s.id ?? "");
   // Coverage/threshold text only — NEVER a chargeable fee, never in the totals above.
-  const scopeRows = scopeRowsForServices(monthlyIds, d.scopeRows);
+  const scopeRows = scopeRowsForServices(monthlyIds, d.scopeRows, d.dataTerms);
 
   const minimum = isMinimum(d.dataTerms);
   const gdpr = gdprName(d.dataTerms);

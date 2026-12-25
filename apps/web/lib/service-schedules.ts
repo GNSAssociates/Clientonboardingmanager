@@ -201,15 +201,15 @@ export const SERVICE_SCHEDULES: ServiceSchedule[] = [
   },
   {
     id: 'management_fees',
-    title: 'Management Accounts and Advisory Support',
+    title: 'Management Accounts',
     fromVersion6: true,
     html: () =>
       yourRes +
       p(`You are responsible for giving us complete and accurate records and information in good time for each set of management accounts, and for telling us about anything unusual or significant in the period. Decisions about the business remain yours.`) +
       p(`Management accounts are for your own use in running the business. Please speak to us first if you would like to share them with anyone else, such as a lender or investor.`) +
       ourRes +
-      p(`We will prepare management accounts at the intervals agreed with you, from the records and explanations you provide, and give you ongoing management and advisory support as agreed.`) +
-      p(`Management accounts are not audited, may include estimates, and may differ from your year-end accounts. We will agree the scope and fee with you before starting any additional project work.`),
+      p(`We will prepare management accounts at the intervals agreed with you, from the records and explanations you provide.`) +
+      p(`Management accounts are not audited, may include estimates, and may differ from your year-end accounts. We will agree the scope and fee with you before preparing any additional reports or analysis.`),
   },
   {
     id: 'registered_office',

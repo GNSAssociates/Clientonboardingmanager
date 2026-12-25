@@ -116,7 +116,7 @@ const SERVICES = [
     id: 'management_fees',
     name: 'Management Accounts',
     basePrice: 0,
-    description: 'General management / advisory fee — added to the monthly recurring total',
+    description: 'Management accounts — added to the monthly recurring total',
     threshold: 'As agreed with the client',
     excess: '—',
   },

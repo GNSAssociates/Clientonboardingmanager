@@ -104,7 +104,7 @@ for (const type of ["limited", "individual"]) check(`PDF builds: ${type}`, (awai
 const SECTIONS: Record<string, string> = {
   annual_accounts: "Preparation of Statutory Financial Statements", bookkeeping_vat: "Bookkeeping and VAT Returns", paye: "Payroll Services",
   cis: "Construction Industry Scheme (CIS)", self_assessment: "Personal Self-Assessment Tax Returns", confirmation_statement: "Company Secretarial",
-  management_fees: "Management Accounts and Advisory Support", registered_office: "Registered Office Address Service", software_subscription: "— Software Subscription",
+  management_fees: "— Management Accounts", registered_office: "Registered Office Address Service", software_subscription: "— Software Subscription",
 };
 check("the section list covers every service on offer", HUB_SERVICES.every((s) => s.id in SECTIONS));
 for (const firm of ["gns", "llp", "galaxy"]) for (const [id, title] of Object.entries(SECTIONS)) {
@@ -119,6 +119,18 @@ for (const firm of ["gns", "llp", "galaxy"]) for (const [id, title] of Object.en
   const added = ["management_fees", "software_subscription"].includes(id);
   check(`${firm}: ${id} on a letter already sent ${added ? "keeps its old section" : "is unchanged"}`, plain(buildLetterHtml(sent)).includes("Schedule A — Ad-hoc") === added);
   check(`${firm} PDF: ${id} ${added ? "changes" : "same length"} from version 5`, (Math.abs(pdf.length - pdfSent.length) > 50) === added);
+}
+
+{
+  const services = [{ id: "management_fees", name: "Management Accounts", price: 5 }] as LetterData["services"];
+  const oldRow = { service: "Management / Advisory Support", threshold: "Ongoing management and advisory support as agreed", excess: "Additional project work to be agreed separately" };
+  const blank = { service: "-", threshold: "-", excess: "-" }, saved = [...Array(6).fill(blank), oldRow], typed = [...Array(6).fill(blank), { ...oldRow, threshold: "Quarterly pack" }];
+  const text = (over: Partial<LetterData>) => plain(buildLetterHtml(letter("gns", "limited", { services, ...over })));
+  const scope = (t: string) => t.slice(0, t.indexOf("Schedule A"));
+  check("management accounts letter never offers advisory support", !/advisory support/i.test(text({})) && text({}).includes("Prepared at the intervals agreed"));
+  check("an older draft gets the new row", !/advisory support/i.test(text({ scopeRows: saved })));
+  check("coverage typed by staff is kept", scope(text({ scopeRows: typed })).includes("Quarterly pack"));
+  check("a letter already sent keeps its old row", text({ dataTerms: { v: 5 } }).includes(oldRow.threshold) && text({ dataTerms: { v: 5 }, scopeRows: saved }).includes(oldRow.threshold));
 }
 
 const old = plain(buildLetterHtml(letter("gns", "individual", { dataTerms: undefined })));

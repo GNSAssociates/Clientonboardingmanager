@@ -162,8 +162,11 @@ export const DEFAULT_SCOPE_ROWS: ScopeRow[] = [
   { service: 'CIS', threshold: 'NA', excess: '£10+VAT per subcontractor per month' },
   { service: 'Self-Assessment (Excluding: Buy-to-Let)', threshold: '2 persons including directors', excess: '£200+VAT per year for additional person · Rental Property: To be Agreed Later' },
   { service: 'Confirmation Statement Filing to Companies House', threshold: 'Once a Year', excess: '£50+VAT for each additional filing, plus any other Companies House fees applicable at the time' },
-  { service: 'Management / Advisory Support', threshold: 'Ongoing management and advisory support as agreed', excess: 'Additional project work to be agreed separately' },
+  { service: 'Management Accounts', threshold: 'Prepared at the intervals agreed', excess: 'Additional reports or analysis to be agreed separately' },
 ];
+
+/** How letters before version 6 described the management accounts row. */
+const OLD_MANAGEMENT_ROW: ScopeRow = { service: 'Management / Advisory Support', threshold: 'Ongoing management and advisory support as agreed', excess: 'Additional project work to be agreed separately' };
 
 // Which scope row belongs to which purchasable service. Rows for services the
 // client has NOT selected are excluded from the contract — showing coverage
@@ -188,8 +191,20 @@ const SCOPE_ROW_SERVICE: Array<string | null> = [
  * never on an empty selection, so it can't show as a standalone/phantom line
  * with nothing else on the contract.
  */
-export function scopeRowsForServices(serviceIds: string[], rows?: ScopeRow[] | null): ScopeRow[] {
-  const source = rows?.length === DEFAULT_SCOPE_ROWS.length ? rows : DEFAULT_SCOPE_ROWS;
+export function scopeRowsForServices(serviceIds: string[], rows?: ScopeRow[] | null, terms?: DataTerms): ScopeRow[] {
+  const last = DEFAULT_SCOPE_ROWS.length - 1, now = DEFAULT_SCOPE_ROWS[last]!, was = OLD_MANAGEMENT_ROW;
+  const saved = rows?.length === DEFAULT_SCOPE_ROWS.length ? rows : null;
+  // Letters already issued keep the old row; a new letter from an older draft gets the new
+  // one, except for any part the staff typed themselves.
+  const source = (saved ?? DEFAULT_SCOPE_ROWS).map((r, i) => {
+    if (i !== last) return r;
+    if (!hasAllSchedules(terms)) return saved ? r : was;
+    return {
+      service: r.service === was.service ? now.service : r.service,
+      threshold: r.threshold === was.threshold ? now.threshold : r.threshold,
+      excess: r.excess === was.excess ? now.excess : r.excess,
+    };
+  });
   return source.filter((_, i) => {
     const svc = SCOPE_ROW_SERVICE[i];
     if (svc === null) return serviceIds.length > 0;
@@ -356,7 +371,7 @@ export function buildLetterHtml(d: LetterData): string {
   // Only the scope rows for services the client actually selected appear on
   // the contract — unselected coverage clauses must never be shown.
   const monthlyIds = monthly.map((s) => s.id ?? '');
-  const scopeRows = scopeRowsForServices(monthlyIds, d.scopeRows);
+  const scopeRows = scopeRowsForServices(monthlyIds, d.scopeRows, d.dataTerms);
 
   // Dynamic Schedule of Services — per-service responsibilities wording
   const minimum = isMinimum(d.dataTerms);
