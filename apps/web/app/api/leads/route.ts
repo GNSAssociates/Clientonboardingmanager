@@ -10,7 +10,9 @@ import { z } from "zod";
 import { parseLead, LEAD_STATUSES, LEAD_SOURCE_LABELS, type LeadSource } from "@/lib/lead-parse";
 import { logLeadEvent } from "@/lib/lead-history";
 import { hasWebsiteLead, insertLead, listLeads, leadCounts, type LeadView } from "@/lib/lead-store";
-import { leadsSession, leadsSecretConfigured } from "@/lib/leads-auth";
+import { leadsSecretConfigured } from "@/lib/leads-auth";
+import { leadsPeople, leadsViewer } from "@/lib/lead-access";
+import { scanLeads, scanStatus } from "@/lib/lead-scan";
 import { FIRMS } from "@/lib/firms";
 
 export const dynamic = "force-dynamic";
@@ -19,16 +21,25 @@ export const runtime = "nodejs";
 const VIEWS = new Set<string>(["open", "all", ...LEAD_STATUSES]);
 
 export async function GET(req: NextRequest) {
-  const session = await leadsSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const viewer = await leadsViewer();
+  if (!viewer) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (viewer.level === "none") return NextResponse.json({ error: "no_leads_access" }, { status: 403 });
+  const mine = viewer.level === "all" ? null : viewer.userId;
 
   const viewParam = req.nextUrl.searchParams.get("view") ?? "open";
   const view = (VIEWS.has(viewParam) ? viewParam : "open") as LeadView;
   const q = (req.nextUrl.searchParams.get("q") ?? "").slice(0, 100);
 
   try {
-    const [leads, counts] = await Promise.all([listLeads(view, q), leadCounts()]);
-    return NextResponse.json({ leads, counts, websiteReady: leadsSecretConfigured(), websiteConnected: leadsSecretConfigured() && (await hasWebsiteLead()) });
+    const [leads, counts] = await Promise.all([listLeads(view, q, mine), leadCounts(mine)]);
+    // Look for new leads in the mailboxes, without keeping this page waiting for it.
+    void scanLeads().catch((e) => console.error("lead scan failed:", e));
+    // Who a lead can be given to, and whether the mailboxes could be read: only for people who see everything.
+    const [people, scan] = mine ? [[], null] : await Promise.all([leadsPeople(), scanStatus()]);
+    return NextResponse.json({
+      leads, counts, scan, access: { level: viewer.level, manage: viewer.manage },
+      people: people.filter((p) => p.level !== "none").map((p) => ({ id: p.id, name: p.name })),
+      websiteReady: leadsSecretConfigured(), websiteConnected: leadsSecretConfigured() && (await hasWebsiteLead()) });
   } catch (e) {
     console.error("list leads failed:", e);
     return NextResponse.json({ error: "could_not_load" }, { status: 500 });
@@ -49,8 +60,9 @@ const addSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const session = await leadsSession();
+  const session = await leadsViewer();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (session.level === "none") return NextResponse.json({ error: "no_leads_access" }, { status: 403 });
 
   const parsedBody = addSchema.safeParse(await req.json().catch(() => ({})));
   if (!parsedBody.success) {
@@ -76,9 +88,11 @@ export async function POST(req: NextRequest) {
       firmSlug: b.firmSlug && b.firmSlug in FIRMS ? b.firmSlug : null,
       createdBy: session.userId,
       notes: b.notes ?? null,
+      // Someone who sees only their own leads keeps the ones they add.
+      owner: session.level === "assigned" ? { id: session.userId, name: session.name ?? "Staff member" } : null,
     });
     await logLeadEvent({
-      leadId: id, kind: "created", actorId: session.userId, actorName: session.displayName ?? null,
+      leadId: id, kind: "created", actorId: session.userId, actorName: session.name,
       text: `Lead added by hand (${LEAD_SOURCE_LABELS[b.source as LeadSource]}).`,
     }).catch((e) => console.error("lead created event failed:", e));
     return NextResponse.json({ ok: true, id }, { status: 201 });

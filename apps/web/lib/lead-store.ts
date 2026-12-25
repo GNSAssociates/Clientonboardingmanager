@@ -63,6 +63,8 @@ export function ensureLeadsTable(): Promise<void> {
           deleted_at      timestamptz
         )
       `));
+      // Why a person should confirm this is a lead (found by the mailbox scan, but not clear). Null = no need.
+      await db.execute(sql.raw(`ALTER TABLE leads ADD COLUMN IF NOT EXISTS check_reason text`));
       await db.execute(sql.raw(`CREATE UNIQUE INDEX IF NOT EXISTS uq_leads_dedupe ON leads (dedupe_key) WHERE dedupe_key IS NOT NULL`));
       await db.execute(sql.raw(`CREATE INDEX IF NOT EXISTS idx_leads_status ON leads (status, received_at DESC) WHERE deleted_at IS NULL`));
       await db.execute(sql.raw(`CREATE INDEX IF NOT EXISTS idx_leads_email ON leads (lower(email)) WHERE email IS NOT NULL`));
@@ -90,10 +92,14 @@ export interface Lead {
   spamReason: string | null;
   ownerId: string | null;
   ownerName: string | null;
+  /** Who typed it in; null when it arrived by itself. */
+  createdBy: string | null;
   nextActionOn: string | null;
   notes: string | null;
   lostReason: string | null;
   intakeToken: string | null;
+  /** Set when a person should confirm this really is a lead. */
+  checkReason: string | null;
   updatedAt: string;
   /** How many earlier leads share this email or phone: a returning enquirer. */
   previousEnquiries: number;
@@ -125,10 +131,12 @@ function toLead(r: Record<string, unknown>): Lead {
     spamReason: (r.spam_reason as string) ?? null,
     ownerId: (r.owner_id as string) ?? null,
     ownerName: (r.owner_name as string) ?? null,
+    createdBy: (r.created_by as string) ?? null,
     nextActionOn: r.next_action_on ? String(r.next_action_on).slice(0, 10) : null,
     notes: (r.notes as string) ?? null,
     lostReason: (r.lost_reason as string) ?? null,
     intakeToken: (r.intake_token as string) ?? null,
+    checkReason: (r.check_reason as string) ?? null,
     updatedAt: iso(r.updated_at),
     previousEnquiries: Number(r.previous_enquiries ?? 0),
   };
@@ -142,27 +150,28 @@ function toLead(r: Record<string, unknown>): Lead {
  */
 export async function insertLead(
   p: ParsedLead,
-  opts: { source: LeadSource; firmSlug?: string | null; raw?: unknown; createdBy?: string | null; notes?: string | null },
+  opts: { source: LeadSource; firmSlug?: string | null; raw?: unknown; createdBy?: string | null; notes?: string | null; dedupeKey?: string; status?: LeadStatus; checkReason?: string | null; owner?: { id: string; name: string } | null },
 ): Promise<{ id: string; created: boolean }> {
   await ensureLeadsTable();
   const db = getDb();
   const now = new Date();
   // Typed in by staff: never deduplicated, they meant to add it.
-  const key = opts.source === "website" ? leadDedupeKey(p, now) : null;
-  const status: LeadStatus = p.looksLikeSpam ? "spam" : "new";
+  const key = opts.dedupeKey ?? (opts.source === "website" ? leadDedupeKey(p, now) : null);
+  const status: LeadStatus = p.looksLikeSpam ? "spam" : opts.status ?? "new";
 
   const rows = (await db.execute(sql`
     INSERT INTO leads
       (received_at, source, status, name, email, phone, company_name, company_number, services, message,
        extra, form_id, form_name, entry_id, page_url, firm_slug, spam_reason, notes, raw,
-       dedupe_key, created_by, updated_by)
+       dedupe_key, created_by, updated_by, check_reason, owner_id, owner_name)
     VALUES (
       COALESCE(${p.submittedAt}::timestamptz, now()),
       ${opts.source}, ${status}, ${p.name}, ${p.email}, ${p.phone}, ${p.companyName}, ${p.companyNumber},
       ${p.services}, ${p.message}, ${JSON.stringify(p.extra)}::jsonb, ${p.formId}, ${p.formName}, ${p.entryId},
       ${p.pageUrl}, ${opts.firmSlug ?? null}, ${p.spamReason}, ${opts.notes ?? null},
       ${opts.raw === undefined ? null : JSON.stringify(opts.raw)}::jsonb,
-      ${key}, ${opts.createdBy ?? null}::uuid, ${opts.createdBy ?? null}::uuid
+      ${key}, ${opts.createdBy ?? null}::uuid, ${opts.createdBy ?? null}::uuid,
+      ${opts.checkReason ?? null}, ${opts.owner?.id ?? null}::uuid, ${opts.owner?.name ?? null}
     )
     ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
     RETURNING id
@@ -188,7 +197,8 @@ export type LeadView = "open" | "all" | LeadStatus;
 /** Statuses still needing someone to act. Won, lost and spam are closed. */
 const OPEN: LeadStatus[] = ["new", "contacted", "meeting", "proposal"];
 
-export async function listLeads(view: LeadView = "open", search = "", limit = 300): Promise<Lead[]> {
+/** `ownerId` limits the list to one person's leads (see lead-access-rules.ts). */
+export async function listLeads(view: LeadView = "open", search = "", ownerId: string | null = null, limit = 300): Promise<Lead[]> {
   await ensureLeadsTable();
   const db = getDb();
   const statuses: string[] =
@@ -198,6 +208,7 @@ export async function listLeads(view: LeadView = "open", search = "", limit = 30
   const rows = (await db.execute(sql`
     ${SELECT_LEAD}
     WHERE l.deleted_at IS NULL
+      AND (${ownerId}::uuid IS NULL OR l.owner_id = ${ownerId}::uuid)
       AND l.status = ANY(${`{${statuses.join(",")}}`}::text[])
       AND (${q}::text IS NULL
         OR lower(coalesce(l.name,''))         LIKE ${q}
@@ -229,17 +240,17 @@ export async function getLead(id: string): Promise<Lead | null> {
 }
 
 /** Counts per status, for the strip across the top of the screen. */
-export async function leadCounts(): Promise<Record<LeadStatus, number> & { overdue: number; thisMonth: number }> {
+export async function leadCounts(ownerId: string | null = null): Promise<Record<LeadStatus, number> & { overdue: number; thisMonth: number }> {
   await ensureLeadsTable();
   const db = getDb();
   const rows = (await db.execute(sql`
-    SELECT status, count(*)::int AS n FROM leads WHERE deleted_at IS NULL GROUP BY status
+    SELECT status, count(*)::int AS n FROM leads WHERE deleted_at IS NULL AND (${ownerId}::uuid IS NULL OR owner_id = ${ownerId}::uuid) GROUP BY status
   `)) as unknown as Array<{ status: string; n: number }>;
   const extra = (await db.execute(sql`
     SELECT
       count(*) FILTER (WHERE next_action_on < current_date AND status IN ('new','contacted','meeting','proposal'))::int AS overdue,
       count(*) FILTER (WHERE received_at >= date_trunc('month', now()) AND status <> 'spam')::int AS this_month
-    FROM leads WHERE deleted_at IS NULL
+    FROM leads WHERE deleted_at IS NULL AND (${ownerId}::uuid IS NULL OR owner_id = ${ownerId}::uuid)
   `)) as unknown as Array<{ overdue: number; this_month: number }>;
 
   const out = Object.fromEntries(LEAD_STATUSES.map((s) => [s, 0])) as Record<LeadStatus, number>;
@@ -262,6 +273,7 @@ export interface LeadUpdate {
   companyName?: string | null;
   companyNumber?: string | null;
   services?: string | null;
+  checkReason?: null;
 }
 
 /** Change a lead. Only the fields supplied are touched, as in handover-store. */
@@ -285,6 +297,7 @@ export async function updateLead(id: string, patch: LeadUpdate, updatedBy?: stri
       company_name   = CASE WHEN ${has("companyName")}   THEN ${patch.companyName ?? null}         ELSE company_name END,
       company_number = CASE WHEN ${has("companyNumber")} THEN ${patch.companyNumber ?? null}       ELSE company_number END,
       services       = CASE WHEN ${has("services")}      THEN ${patch.services ?? null}            ELSE services END,
+      check_reason   = CASE WHEN ${has("checkReason")}   THEN NULL                                 ELSE check_reason END,
       updated_by     = COALESCE(${updatedBy ?? null}::uuid, updated_by),
       updated_at     = now()
     WHERE id = ${id}::uuid AND deleted_at IS NULL

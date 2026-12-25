@@ -17,7 +17,7 @@
  * Pure: no database, no network. Tested by scripts/test-lead-parse.mts.
  */
 
-export type LeadSource = "website" | "email" | "phone" | "referral" | "walk_in" | "other";
+export type LeadSource = "website" | "email" | "calendly" | "phone" | "referral" | "walk_in" | "other";
 
 export interface ParsedLead {
   name: string | null;
@@ -301,6 +301,7 @@ export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
 export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
   website: "Website form",
   email: "Email to info@",
+  calendly: "Calendly booking",
   phone: "Phone call",
   referral: "Referral",
   walk_in: "Walk-in / meeting",

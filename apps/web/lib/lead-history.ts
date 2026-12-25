@@ -26,7 +26,7 @@ import { sql } from "drizzle-orm";
 import { getGraphToken } from "./onedrive";
 import { ensureLeadsTable } from "./lead-store";
 import {
-  mergeMailboxResults, addAppSent, searchableEmail, domainOf,
+  mergeMailboxResults, addAppSent, searchableEmail, domainOf, isOurs,
   type GraphMessage, type LeadEmail,
 } from "./lead-mail-match";
 
@@ -160,7 +160,7 @@ export interface MailHistory {
   searchedFor: string | null;
 }
 
-function ourDomains(): string[] {
+export function ourDomains(): string[] {
   const list = (process.env.LEADS_MAIL_DOMAINS ?? "gnsassociates.co.uk,gnsuk.com")
     .split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   // The sending mailbox's domain is always ours.
@@ -169,12 +169,18 @@ function ourDomains(): string[] {
   return list.includes(d) ? list : [...list, d];
 }
 
+export const sharedMailbox = () => (process.env.MAIL_FROM_EMAIL ?? "info@gnsassociates.co.uk").trim().toLowerCase();
+
+/** Where Calendly sends its booking emails. */
+export const calendlyMailboxes = (): string[] => [...new Set([...(process.env.LEADS_CALENDLY_MAILBOXES ?? "lg@gnsassociates.co.uk").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean), sharedMailbox()])];
+
 /** info@, any extra shared mailboxes, and every active staff account on our domains. */
 export async function leadMailboxes(): Promise<string[]> {
   const domains = ourDomains();
   const fixed = [
     process.env.MAIL_FROM_EMAIL ?? "info@gnsassociates.co.uk",
     ...(process.env.LEADS_MAILBOXES ?? "").split(","),
+    ...calendlyMailboxes(),
   ].map((s) => s.trim().toLowerCase()).filter(Boolean);
 
   let staff: string[] = [];
@@ -215,7 +221,8 @@ async function graphGet(url: string, token: string): Promise<{ status: number; j
  */
 export async function leadEmailHistory(leadEmail: string | null, opts: { fresh?: boolean } = {}): Promise<MailHistory> {
   const email = searchableEmail(leadEmail);
-  if (!email) return { emails: [], access: "ok", mailboxesSearched: 0, skipped: [], searchedFor: null };
+  // A colleague's address would bring up everything they ever wrote: never searched.
+  if (!email || isOurs(email, ourDomains())) return { emails: [], access: "ok", mailboxesSearched: 0, skipped: [], searchedFor: null };
 
   const hit = cache.get(email);
   if (!opts.fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.value;
@@ -235,7 +242,17 @@ export async function leadEmailHistory(leadEmail: string | null, opts: { fresh?:
         `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mb)}/messages?$search=${search}&$top=50&$select=${select}`,
         token,
       );
-      if (r.status === 200) return { mb, status: 200, messages: (r.json.value ?? []) as GraphMessage[] };
+      if (r.status === 200) {
+        const messages = (r.json.value ?? []) as GraphMessage[];
+        // Long conversations come in pages; 500 emails per mailbox is plenty.
+        for (let next = r.json["@odata.nextLink"], n = 0; typeof next === "string" && n < 9; n++) {
+          const more = await graphGet(next, token);
+          if (more.status !== 200) break;
+          messages.push(...((more.json.value ?? []) as GraphMessage[]));
+          next = more.json["@odata.nextLink"];
+        }
+        return { mb, status: 200, messages };
+      }
       return { mb, status: r.status, messages: [] as GraphMessage[] };
     } catch {
       return { mb, status: 0, messages: [] as GraphMessage[] };
@@ -298,6 +315,20 @@ export async function leadEmailHistory(leadEmail: string | null, opts: { fresh?:
   };
   cache.set(email, { at: Date.now(), value });
   return value;
+}
+
+/** The text of one email in this lead's history. Only an email found by the lead's own address can be read. */
+export async function leadEmailText(leadEmail: string | null, key: string, only: string[] | null = null): Promise<string | null> {
+  const mail = await leadEmailHistory(leadEmail);
+  const copies = Object.entries(mail.emails.find((e) => e.key === key)?.copies ?? {}).filter(([mailbox]) => !only || only.includes(mailbox));
+  const token = copies.length ? await getGraphToken() : null;
+  if (!token) return null;
+  for (const [mailbox, c] of copies) {
+    const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailbox)}/messages/${encodeURIComponent(c.id)}?$select=body`,
+      { headers: { Authorization: `Bearer ${token}`, Prefer: 'outlook.body-content-type="text"' }, signal: AbortSignal.timeout(12000) });
+    if (res.ok) return String(((await res.json()) as { body?: { content?: string } }).body?.content ?? "").trim().slice(0, 50000);
+  }
+  return null;
 }
 
 /**

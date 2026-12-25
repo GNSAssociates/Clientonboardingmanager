@@ -8,11 +8,13 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getLead, updateLead } from "@/lib/lead-store";
-import { leadsSession } from "@/lib/leads-auth";
+import { updateLead } from "@/lib/lead-store";
+import { staffEmail, visibleLead } from "@/lib/lead-access";
+import { readableMailboxes } from "@/lib/lead-access-rules";
+import { pickLink } from "@/lib/lead-scan-rules";
 import {
   listLeadEvents, leadEmailHistory, applyEmailFacts, logLeadEvent, deleteContactEvent,
-  ensureLeadEventsTable, CONTACT_CHANNELS,
+  ensureLeadEventsTable, sharedMailbox, CONTACT_CHANNELS,
 } from "@/lib/lead-history";
 
 export const dynamic = "force-dynamic";
@@ -21,14 +23,12 @@ export const runtime = "nodejs";
 const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
-  const session = await leadsSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!isUuid(params.id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const v = await visibleLead(params.id);
+  if ("status" in v) return NextResponse.json({ error: v.status === 401 ? "Unauthorized" : "Not found" }, { status: v.status });
+  const { viewer, lead } = v;
 
   try {
     await ensureLeadEventsTable();
-    const lead = await getLead(params.id);
-    if (!lead) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
     const fresh = req.nextUrl.searchParams.get("fresh") === "1";
     const [events, mail] = await Promise.all([
@@ -38,11 +38,15 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         return { emails: [], access: "error" as const, mailboxesSearched: 0, skipped: [], searchedFor: lead.email };
       }),
     ]);
+    const me = await staffEmail(viewer.userId);
+    const only = readableMailboxes(viewer, lead, me, sharedMailbox());
+    const emails = only ? mail.emails.filter((e) => e.source === "app" || e.mailboxes.some((mb) => only.includes(mb))) : mail.emails;
     const { autoContacted } = await applyEmailFacts(lead, mail.emails);
 
     return NextResponse.json({
       events: autoContacted ? await listLeadEvents(lead.id) : events,
-      mail,
+      // Each email opens in the reader's own Outlook when they have a copy.
+      mail: { ...mail, emails: emails.map(({ copies, ...e }) => ({ ...e, open: pickLink(Object.fromEntries(Object.entries(copies).flatMap(([mb, c]) => (c.link ? [[mb, c.link]] : []))), me, sharedMailbox()) })) },
       statusChanged: Boolean(autoContacted),
     });
   } catch (e) {
@@ -60,9 +64,9 @@ const contactSchema = z.object({
 });
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const session = await leadsSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!isUuid(params.id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const v = await visibleLead(params.id);
+  if ("status" in v) return NextResponse.json({ error: v.status === 401 ? "Unauthorized" : "Not found" }, { status: v.status });
+  const { viewer: session, lead } = v;
 
   const parsed = contactSchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: "Say what was said, and how." }, { status: 400 });
@@ -70,11 +74,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const at = b.at && Date.parse(b.at) <= Date.now() + 60_000 ? new Date(b.at).toISOString() : new Date().toISOString();
 
   try {
-    const lead = await getLead(params.id);
-    if (!lead) return NextResponse.json({ error: "Not found" }, { status: 404 });
     await logLeadEvent({
       leadId: lead.id, kind: "contact", channel: b.channel, direction: b.direction, at, text: b.text,
-      actorId: session.userId, actorName: session.displayName ?? null,
+      actorId: session.userId, actorName: session.name,
     });
     // Speaking to them counts as contact: a New lead moves on, as it does for an email reply.
     if (b.direction === "out" && lead.status === "new") {
@@ -89,8 +91,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
-  const session = await leadsSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const v = await visibleLead(params.id);
+  if ("status" in v) return NextResponse.json({ error: v.status === 401 ? "Unauthorized" : "Not found" }, { status: v.status });
   const eventId = req.nextUrl.searchParams.get("eventId") ?? "";
   if (!isUuid(params.id) || !isUuid(eventId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const ok = await deleteContactEvent(params.id, eventId);

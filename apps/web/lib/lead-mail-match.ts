@@ -37,6 +37,8 @@ export interface LeadEmail {
   mailboxes: string[];
   /** Opens the message in Outlook on the web, for whoever has that mailbox. */
   webLink: string | null;
+  /** The Outlook link and message id of the copy in each mailbox. */
+  copies: Record<string, { link: string | null; id: string }>;
   attachments: string[];
   hasAttachments: boolean;
   isQuote: boolean;
@@ -86,6 +88,7 @@ export function mergeMailboxResults(
 
     const existing = byKey.get(key);
     if (existing) {
+      existing.copies[mailbox] ??= { link: m.webLink ?? null, id: m.id };
       if (!existing.mailboxes.includes(mailbox)) existing.mailboxes.push(mailbox);
       // Prefer the sender's own copy for the Outlook link: it is the one in Sent Items.
       if (direction === "out" && from === mailbox && m.webLink) existing.webLink = m.webLink;
@@ -107,6 +110,7 @@ export function mergeMailboxResults(
       preview: (m.bodyPreview ?? "").replace(/\s+/g, " ").trim().slice(0, 280),
       mailboxes: [mailbox],
       webLink: m.webLink ?? null,
+      copies: { [mailbox]: { link: m.webLink ?? null, id: m.id } },
       attachments: [...attachments],
       hasAttachments: Boolean(m.hasAttachments) || attachments.length > 0,
       isQuote: looksLikeQuote(subject, attachments),
@@ -144,6 +148,7 @@ export function addAppSent(
       preview: `Automatic email (${s.template.replace(/_/g, " ")}).`,
       mailboxes: [],
       webLink: null,
+      copies: {},
       attachments: [],
       hasAttachments: false,
       isQuote: looksLikeQuote(s.subject, []),

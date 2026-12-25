@@ -5,7 +5,8 @@
  * list, from first contact until it becomes a client or is closed.
  *
  * Website enquiries arrive by themselves (WordPress sends each WPForms
- * submission to /api/leads/inbound). The rest are added here with "Add lead".
+ * submission to /api/leads/inbound), and so do Calendly bookings and enquiries
+ * emailed to info@ (lib/lead-scan.ts). The rest are added here with "Add lead".
  * When a lead agrees to become a client, "Start intake" opens the partner
  * intake form already filled in, so nothing is typed twice, and the lead
  * remembers which onboarding it became.
@@ -19,7 +20,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   Inbox, Plus, Search, Mail, Phone, Building2, ExternalLink, UserCheck,
-  AlertTriangle, ArrowRight, Ban, RotateCcw, X, PlugZap,
+  AlertTriangle, ArrowRight, Ban, RotateCcw, X, PlugZap, Users,
 } from 'lucide-react';
 import { StatusPicker, LEAD_STATUS_OPTIONS } from '@/components/status-picker';
 import { EMPTY_INTAKE, type IntakeForm } from '@/lib/intake';
@@ -27,8 +28,11 @@ import {
   LEAD_STATUS_LABELS, LEAD_SOURCE_LABELS, type LeadSource, type LeadStatus,
 } from '@/lib/lead-parse';
 import type { Lead } from '@/lib/lead-store';
+import type { LeadLevel } from '@/lib/lead-access-rules';
 
 type View = 'open' | 'all' | LeadStatus;
+type Person = { id: string; name: string };
+type Scan = { okAt: string | null; appId: string | null; problems: Array<{ source: string; error: string }> };
 type Counts = Record<LeadStatus, number> & { overdue: number; thisMonth: number };
 
 const FIRMS: Record<string, string> = {
@@ -64,15 +68,20 @@ export default function LeadsPage() {
   const [ready, setReady] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [access, setAccess] = useState<{ level: LeadLevel; manage: boolean } | null>(null);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [scan, setScan] = useState<Scan | null>(null);
+  const [showAccess, setShowAccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/leads?view=${view}&q=${encodeURIComponent(q)}`);
-      if (!res.ok) throw new Error(res.status === 401 ? 'You do not have access to leads.' : 'Could not load leads.');
+      if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'You do not have access to leads. An administrator can change this.' : 'Could not load leads.');
       const j = await res.json();
       setLeads(j.leads);
       setCounts(j.counts);
+      setAccess(j.access ?? null); setPeople(j.people ?? []); setScan(j.scan ?? null);
       setConnected(Boolean(j.websiteConnected)); setReady(Boolean(j.websiteReady));
       setError(null);
     } catch (e) {
@@ -117,19 +126,27 @@ export default function LeadsPage() {
             <Inbox size={22} className="text-blue-600" /> Leads
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            Enquiries from the website, info@, the phone and referrals.
+            {access?.level === 'assigned' ? 'The leads given to you.' : 'Enquiries from the website, info@, Calendly, the phone and referrals.'}
             {counts && <> {counts.thisMonth} this month{counts.overdue > 0 && <> · <span className="text-red-700 font-medium">{counts.overdue} follow-up{counts.overdue === 1 ? '' : 's'} overdue</span></>}</>}
           </p>
         </div>
+        <div className="flex gap-2 shrink-0">
+        {access?.manage && (
+          <button onClick={() => setShowAccess(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold border border-gray-200 text-gray-700 hover:border-gray-400">
+            <Users size={16} /> Who can see leads
+          </button>
+        )}
         <button
           onClick={() => setAdding(true)}
           className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700"
         >
           <Plus size={16} /> Add lead
         </button>
+        </div>
       </header>
 
-      {!connected && <ConnectBanner ready={ready} />}
+      {access?.level === 'all' && !connected && <ConnectBanner ready={ready} />}
+      {scan && scan.problems.length > 0 && <ScanBanner scan={scan} />}
 
       <div className="flex flex-wrap items-center gap-1.5">
         {tabs.map((t) => (
@@ -159,10 +176,11 @@ export default function LeadsPage() {
       <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-4 items-start">
         <LeadList leads={leads} selectedId={selectedId} onSelect={setSelectedId} view={view} />
         {selected
-          ? <LeadPane key={selected.id} lead={selected} onChange={replaceLead} onReload={load} onClose={() => setSelectedId(null)} />
+          ? <LeadPane key={selected.id} lead={selected} people={people} onChange={replaceLead} onReload={load} onClose={() => setSelectedId(null)} />
           : <div className="hidden lg:block border border-dashed border-gray-200 rounded-xl p-10 text-center text-sm text-gray-400">Pick a lead to read and update it.</div>}
       </div>
 
+      {showAccess && <AccessDialog onClose={() => { setShowAccess(false); load(); }} />}
       {adding && <AddLead onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); setView('open'); setSelectedId(id); load(); }} />}
     </div>
   );
@@ -195,6 +213,7 @@ function LeadList({ leads, selectedId, onSelect, view }: {
                   <div className="text-sm font-semibold text-gray-900 truncate flex items-center gap-1.5">
                     {l.status === 'new' && <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" title="New" />}
                     {l.companyName || l.name || l.email || 'Unnamed enquiry'}
+                    {l.checkReason && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold shrink-0">CHECK</span>}
                     {l.companyName && l.name && <span className="font-normal text-gray-500 truncate">· {l.name}</span>}
                   </div>
                   <div className="text-xs text-gray-500 truncate">
@@ -222,8 +241,8 @@ function LeadList({ leads, selectedId, onSelect, view }: {
   );
 }
 
-function LeadPane({ lead, onChange, onReload, onClose }: {
-  lead: Lead; onChange: (l: Lead) => void; onReload: () => void; onClose: () => void;
+function LeadPane({ lead, people, onChange, onReload, onClose }: {
+  lead: Lead; people: Person[]; onChange: (l: Lead) => void; onReload: () => void; onClose: () => void;
 }) {
   const router = useRouter();
   const [saving, setSaving] = useState<string>('');
@@ -314,6 +333,15 @@ function LeadPane({ lead, onChange, onReload, onClose }: {
             </button>
           </div>
         )}
+        {lead.checkReason && lead.status !== 'spam' && (
+          <div className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <span>Is this a lead? Found in info@, but not certain: {lead.checkReason}.</span>
+            <span className="flex gap-3 font-semibold">
+              <button onClick={() => patch({ confirmed: true })} className="text-blue-700 hover:underline">Yes, a lead</button>
+              <button onClick={() => patch({ status: 'spam' }, true)} className="text-gray-600 hover:underline">Not a lead</button>
+            </span>
+          </div>
+        )}
         {lead.previousEnquiries > 0 && (
           <p className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2">
             This person has enquired {lead.previousEnquiries === 1 ? 'once' : `${lead.previousEnquiries} times`} before. Search their email to see the earlier ones.
@@ -391,9 +419,16 @@ function LeadPane({ lead, onChange, onReload, onClose }: {
         <div className="grid sm:grid-cols-3 gap-3 text-sm">
           <div>
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Who has it</p>
-            {lead.ownerName
+            {people.length > 0
+              ? <select value={lead.ownerId ?? ''} onChange={(e) => patch(e.target.value ? { assignTo: e.target.value } : { takeOwnership: false })}
+                        className="w-full px-2 py-1 border border-gray-200 rounded-lg text-sm bg-white">
+                  <option value="">Nobody yet</option>
+                  {lead.ownerId && !people.some((p) => p.id === lead.ownerId) && <option value={lead.ownerId}>{lead.ownerName}</option>}
+                  {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              : lead.ownerName
               ? <p className="flex items-center gap-2">{lead.ownerName}
-                  <button onClick={() => patch({ takeOwnership: false })} className="text-[11px] text-gray-400 hover:text-gray-700 underline">release</button></p>
+                  <button onClick={() => patch({ takeOwnership: false }, true)} className="text-[11px] text-gray-400 hover:text-gray-700 underline">release</button></p>
               : <button onClick={() => patch({ takeOwnership: true })} className="flex items-center gap-1 text-blue-700 font-semibold hover:underline">
                   <UserCheck size={14} /> I&apos;ll take it
                 </button>}
@@ -593,7 +628,7 @@ function DraftReply({ lead, onSaved }: { lead: Lead; onSaved: () => void }) {
 interface HistEmail {
   key: string; direction: 'in' | 'out'; at: string; subject: string; fromName: string | null; fromAddress: string | null;
   to: string[]; preview: string; mailboxes: string[]; webLink: string | null; attachments: string[]; hasAttachments: boolean;
-  isQuote: boolean; source: 'mailbox' | 'app';
+  isQuote: boolean; source: 'mailbox' | 'app'; open: { url: string; mailbox: string; own: boolean } | null;
 }
 interface HistEvent { id: string; at: string; actorName: string | null; kind: string; channel?: string; direction?: 'in' | 'out'; text: string }
 interface HistResponse {
@@ -684,25 +719,7 @@ function LeadHistory({ lead, onStatusChanged }: { lead: Lead; onStatusChanged: (
 
       <ol className="space-y-2">
         {items.map((i) => i.kind === 'email' ? (
-          <li key={'e' + i.e.key} className={`rounded-lg border px-3 py-2 ${i.e.direction === 'in' ? 'border-gray-200 bg-white' : 'border-blue-100 bg-blue-50/40'}`}>
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs text-gray-500">
-                  {i.e.direction === 'in' ? '← Received from client' : `→ Sent by ${i.e.fromName ?? i.e.fromAddress ?? 'GNS'}`}
-                  {i.e.isQuote && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 text-[10px] font-bold">QUOTE</span>}
-                </p>
-                <p className="text-sm font-semibold text-gray-900 truncate">{i.e.subject}</p>
-              </div>
-              <span className="text-[11px] text-gray-400 shrink-0">{when(i.e.at)}</span>
-            </div>
-            {i.e.preview && <p className="text-xs text-gray-600 mt-0.5 line-clamp-2">{i.e.preview}</p>}
-            <p className="text-[11px] text-gray-400 mt-1">
-              {i.e.attachments.length > 0 && <>📎 {i.e.attachments.join(', ')} · </>}
-              {i.e.attachments.length === 0 && i.e.hasAttachments && <>📎 attachments · </>}
-              {i.e.mailboxes.length > 0 ? <>in {i.e.mailboxes.join(', ')}</> : 'sent by the platform'}
-              {i.e.webLink && <> · <a href={i.e.webLink} target="_blank" rel="noreferrer" className="underline hover:text-gray-700">open in Outlook</a></>}
-            </p>
-          </li>
+          <EmailCard key={'e' + i.e.key} leadId={lead.id} e={i.e} />
         ) : i.ev.kind === 'contact' ? (
           <li key={'v' + i.ev.id} className="rounded-lg border border-emerald-100 bg-emerald-50/40 px-3 py-2">
             <div className="flex items-start justify-between gap-2">
@@ -726,6 +743,48 @@ function LeadHistory({ lead, onStatusChanged }: { lead: Lead; onStatusChanged: (
         ))}
       </ol>
     </div>
+  );
+}
+
+/** One email. Clicking it opens it in Outlook on the web; "Read here" shows the text for people without a copy. */
+function EmailCard({ leadId, e }: { leadId: string; e: HistEmail }) {
+  const [text, setText] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const read = async () => {
+    if (text !== null) { setText(null); return; }
+    setBusy(true);
+    const j = await fetch(`/api/leads/${leadId}/email?key=${encodeURIComponent(e.key)}`).then((r) => r.json()).catch(() => ({}));
+    setText(j.text ?? j.error ?? 'Could not open this email.');
+    setBusy(false);
+  };
+  const head = (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs text-gray-500">
+            {e.direction === 'in' ? '← Received from lead' : `→ Sent by ${e.fromName ?? e.fromAddress ?? 'GNS'}`}
+            {e.isQuote && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 text-[10px] font-bold">QUOTE</span>}
+          </p>
+          <p className="text-sm font-semibold text-gray-900 truncate">{e.subject}</p>
+        </div>
+        <span className="text-[11px] text-gray-400 shrink-0">{when(e.at)}</span>
+      </div>
+      {e.preview && <p className="text-xs text-gray-600 mt-0.5 line-clamp-2">{e.preview}</p>}
+    </>
+  );
+  return (
+    <li className={`rounded-lg border px-3 py-2 ${e.direction === 'in' ? 'border-gray-200 bg-white' : 'border-blue-100 bg-blue-50/40'} ${e.open ? 'hover:border-blue-400' : ''}`}>
+      {e.open ? <a href={e.open.url} target="_blank" rel="noreferrer" title="Open in Outlook" className="block">{head}</a> : head}
+      <p className="text-[11px] text-gray-400 mt-1">
+        {e.attachments.length > 0 && <>📎 {e.attachments.join(', ')} · </>}
+        {e.attachments.length === 0 && e.hasAttachments && <>📎 attachments · </>}
+        {e.mailboxes.length > 0 ? <>in {e.mailboxes.join(', ')}</> : 'sent by the platform'}
+        {e.open && <> · <a href={e.open.url} target="_blank" rel="noreferrer" className="underline hover:text-gray-700">
+          {e.open.own ? 'open in Outlook' : `open in Outlook (needs access to ${e.open.mailbox})`}</a></>}
+        {e.source === 'mailbox' && <> · <button onClick={read} disabled={busy} className="underline hover:text-gray-700">{busy ? 'opening…' : text !== null ? 'close' : 'read here'}</button></>}
+      </p>
+      {text !== null && <div className="mt-2 pt-2 border-t border-gray-200 text-sm text-gray-800 whitespace-pre-wrap break-words max-h-96 overflow-y-auto">{text}</div>}
+    </li>
   );
 }
 
@@ -861,6 +920,68 @@ function AddLead({ onClose, onAdded }: { onClose: () => void; onAdded: (id: stri
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/** Why the mailbox search is not bringing leads in. */
+function ScanBanner({ scan }: { scan: Scan }) {
+  const denied = scan.problems.some((p) => p.error === 'not_granted');
+  return (
+    <div className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 flex items-start gap-2">
+      <Mail size={16} className="mt-0.5 shrink-0" />
+      <div>
+        {denied
+          ? <><b>Emails and Calendly bookings are not coming in yet.</b> A Microsoft 365 administrator needs to let this app read the GNS mailboxes (permission <b>Mail.Read</b>{scan.appId && <>, app id <code>{scan.appId}</code></>}).</>
+          : <><b>Some mailboxes could not be searched for leads:</b> {scan.problems.map((p) => `${p.source.replace(/^\w+:/, '')} (${p.error === 'no_mailbox' ? 'no such mailbox' : 'will be tried again'})`).join(', ')}.</>}
+      </div>
+    </div>
+  );
+}
+
+const LEVEL_LABELS: Record<LeadLevel, string> = { all: 'Every lead', assigned: 'Only leads given to them', none: 'No leads' };
+
+/** Administrators choose, person by person, who sees leads. */
+function AccessDialog({ onClose }: { onClose: () => void }) {
+  const [people, setPeople] = useState<Array<Person & { email: string; roles: string[]; level: LeadLevel; locked: boolean }> | null>(null);
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    fetch('/api/leads/access').then((r) => (r.ok ? r.json() : Promise.reject())).then((j) => setPeople(j.people)).catch(() => setMsg('Could not load the staff list.'));
+  }, []);
+  const change = async (id: string, level: LeadLevel) => {
+    setMsg('Saving…');
+    const r = await fetch('/api/leads/access', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: id, level }) }).catch(() => null);
+    if (!r?.ok) { setMsg('Could not save.'); return; }
+    setPeople((ps) => ps && ps.map((p) => (p.id === id ? { ...p, level } : p)));
+    setMsg('Saved');
+  };
+  return (
+    <div className="fixed inset-0 z-40 bg-black/30 flex items-start justify-center p-4 overflow-y-auto" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-xl shadow-xl w-full max-w-lg mt-12 p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-gray-900">Who can see leads</h2>
+          <button onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-700"><X size={18} /></button>
+        </div>
+        <p className="text-xs text-gray-500">Seeing a lead includes every email between that person and any GNS mailbox. Changes apply straight away.</p>
+        {!people && !msg && <p className="text-sm text-gray-500">Loading…</p>}
+        <ul className="divide-y divide-gray-100">
+          {people?.map((p) => (
+            <li key={p.id} className="py-2 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-gray-900 truncate">{p.name}</p>
+                <p className="text-[11px] text-gray-400 truncate">{p.roles.join(', ')} · {p.email}</p>
+              </div>
+              {p.locked
+                ? <span className="text-xs text-gray-500 shrink-0">Every lead (administrator)</span>
+                : <select aria-label={`Leads ${p.name} can see`} value={p.level} onChange={(e) => change(p.id, e.target.value as LeadLevel)}
+                          className="px-2 py-1 border border-gray-200 rounded-lg text-sm bg-white shrink-0">
+                    {(Object.keys(LEVEL_LABELS) as LeadLevel[]).map((l) => <option key={l} value={l}>{LEVEL_LABELS[l]}</option>)}
+                  </select>}
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-gray-500 h-4">{msg}</p>
+      </div>
     </div>
   );
 }
