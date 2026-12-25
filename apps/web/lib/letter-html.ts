@@ -196,13 +196,15 @@ export function scopeRowsForServices(serviceIds: string[], rows?: ScopeRow[] | n
   const saved = rows?.length === DEFAULT_SCOPE_ROWS.length ? rows : null;
   // Letters already issued keep the old row; a new letter from an older draft gets the new
   // one, except for any part the staff typed themselves.
+  // The PDF font has no "≤" or "≥" and dropped them, so new letters say it in words.
+  const words = (s: string) => String(s ?? '').replace(/≤\s*/g, 'up to ').replace(/≥\s*/g, 'at least ');
   const source = (saved ?? DEFAULT_SCOPE_ROWS).map((r, i) => {
-    if (i !== last) return r;
-    if (!hasAllSchedules(terms)) return saved ? r : was;
+    if (!hasAllSchedules(terms)) return i === last && !saved ? was : r;
+    if (i !== last) return { ...r, threshold: words(r.threshold), excess: words(r.excess) };
     return {
       service: r.service === was.service ? now.service : r.service,
-      threshold: r.threshold === was.threshold ? now.threshold : r.threshold,
-      excess: r.excess === was.excess ? now.excess : r.excess,
+      threshold: r.threshold === was.threshold ? now.threshold : words(r.threshold),
+      excess: r.excess === was.excess ? now.excess : words(r.excess),
     };
   });
   return source.filter((_, i) => {

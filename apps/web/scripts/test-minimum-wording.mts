@@ -6,7 +6,7 @@
  */
 import { inflateRawSync } from "node:zlib";
 import { FIRMS } from "../lib/firms";
-import { buildLetterHtml, type LetterData } from "../lib/letter-html";
+import { buildLetterHtml, scopeRowsForServices, type LetterData } from "../lib/letter-html";
 import { buildEngagementDocx } from "../lib/engagement-docx";
 import { buildEngagementPdf } from "../lib/engagement-pdf";
 import { otherPractices, readDataTerms } from "../lib/letter-clauses";
@@ -131,6 +131,18 @@ for (const firm of ["gns", "llp", "galaxy"]) for (const [id, title] of Object.en
   check("an older draft gets the new row", !/advisory support/i.test(text({ scopeRows: saved })));
   check("coverage typed by staff is kept", scope(text({ scopeRows: typed })).includes("Quarterly pack"));
   check("a letter already sent keeps its old row", text({ dataTerms: { v: 5 } }).includes(oldRow.threshold) && text({ dataTerms: { v: 5 }, scopeRows: saved }).includes(oldRow.threshold));
+}
+
+{
+  const services = [{ id: "annual_accounts", name: "Annual Accounts", price: 5 }] as LetterData["services"];
+  const typed = [{ service: "Accounts", threshold: "Turnover ≤ £500,000", excess: "≥ £1" }, ...Array(6).fill({ service: "-", threshold: "-", excess: "-" })];
+  for (const firm of ["gns", "llp", "galaxy"]) {
+    const rows = scopeRowsForServices(["annual_accounts"], null, { v: 6 });
+    check(`${firm}: turnover limit in words`, plain(buildLetterHtml(letter(firm, "limited", { services }))).includes("Yearly Turnover up to £200,000") && rows[0]!.threshold === "Yearly Turnover up to £200,000");
+  }
+  const t = scopeRowsForServices(["annual_accounts"], typed, { v: 6 })[0]!;
+  check("a limit typed by staff is put in words too", t.threshold === "Turnover up to £500,000" && t.excess === "at least £1");
+  check("a letter already sent keeps its limit as printed", scopeRowsForServices(["annual_accounts"], null, { v: 5 })[0]!.threshold === "Yearly Turnover ≤ £200,000");
 }
 
 const old = plain(buildLetterHtml(letter("gns", "individual", { dataTerms: undefined })));
