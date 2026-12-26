@@ -56,7 +56,8 @@ Uses the same Mail.Read permission; without it the Leads page shows a note namin
   Contacted, to follow up today. Nothing needs installing in WordPress or Calendly.
 - **info@**: a new email that asks about accountancy work becomes a New lead. Unclear ones are marked CHECK, with
   "Yes, a lead" and "Not a lead" buttons. Existing clients, HMRC, automatic mail, sellers, job hunters and GNS staff are ignored.
-  Junk Email and Deleted Items are not looked at. One moved back to the inbox within a day of arriving is still picked up.
+  Junk Email is looked at too, for enquiries and Calendly bookings; an enquiry found there is always marked CHECK.
+  Deleted Items is not looked at. One moved back to the inbox within a day of arriving is still picked up.
   The rules are in `apps/web/lib/lead-scan-rules.ts`.
 - The first look goes back 60 days. After that it looks when somebody opens the Leads page, at most every five minutes. To look
   when nobody has it open, the server needs a scheduled job every 10 minutes:

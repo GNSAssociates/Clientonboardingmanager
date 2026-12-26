@@ -122,7 +122,7 @@ async function knownForLong(email: string, m: ScanMessage, token: string): Promi
   return (await pages(url, token, 1)).length > 0;
 }
 
-async function onEnquiry(m: ScanMessage, ctx: EnquiryContext, token: string): Promise<{ outcome: string; id: string | null }> {
+async function onEnquiry(m: ScanMessage, ctx: EnquiryContext, token: string, inJunk: boolean): Promise<{ outcome: string; id: string | null }> {
   const v = classifyEnquiry(m, ctx);
   if (v.verdict === "no") return { outcome: "no", id: null };
   const from = addr(m.from)!;
@@ -132,7 +132,7 @@ async function onEnquiry(m: ScanMessage, ctx: EnquiryContext, token: string): Pr
   const text = bodyText(m), sender = m.from?.emailAddress?.name?.trim();
   const p = parseLead({ name: sender && !sender.includes("@") ? sender : "", email: from, phone: phoneIn(text) ?? "", message: `${(m.subject ?? "").trim()}\n\n${text}`.trim().slice(0, 4000), submitted_at: at(m) });
   p.email = from; p.looksLikeSpam = false; p.spamReason = null;
-  const check = old ? "we have emailed this address before" : v.verdict === "check" ? v.reason : null;
+  const check = [inJunk && "it was in the Junk folder", old ? "we have emailed this address before" : v.verdict === "check" && v.reason].filter(Boolean).join("; ") || null;
   const r = await insertLead(p, { source: "email", dedupeKey: `mail:${keyOf(m)}`, checkReason: check });
   if (r.created) await logLeadEvent({ leadId: r.id, kind: "created", at: at(m), text: `Lead found in ${sharedMailbox()}${check ? ` (to check: ${check})` : ""}.` });
   return { outcome: check ? "check" : "lead", id: r.id };
@@ -156,8 +156,8 @@ async function look(source: string, fn: (since: string) => Promise<void>): Promi
 
 const FIELDS = "id,internetMessageId,subject,from,receivedDateTime,sentDateTime,isDraft,parentFolderId,body,internetMessageHeaders";
 
-/** The ids of a mailbox's Junk Email and Deleted Items folders. */
-async function binnedFolders(mailbox: string, token: string): Promise<string[]> {
+/** The ids of a mailbox's Junk Email and Deleted Items folders, in that order. */
+async function specialFolders(mailbox: string, token: string): Promise<string[]> {
   return Promise.all(["junkemail", "deleteditems"].map(async (name) => {
     const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailbox)}/mailFolders/${name}?$select=id`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30000) });
     const j = (await res.json().catch(() => ({}))) as { id?: string; error?: { message?: string } };
@@ -179,24 +179,31 @@ export async function scanLeads(minGapMinutes = 5): Promise<"done" | "recent" | 
   if (!token) return "not_configured";
   const box = (mb: string) => `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mb)}/messages`;
 
+  const bookings = async (found: ScanMessage[]) => {
+    for (const m of await unseen(found.filter((x) => isCalendly(addr(x.from))))) {
+      const b = parseCalendly(m);
+      await markSeen(m, b ? "booking" : "no", b ? await onBooking(m, b) : null);
+    }
+  };
   for (const mb of calendlyMailboxes()) {
     await look(`calendly:${mb}`, async (since) => {
-      const found = await pages(`${box(mb)}?$search=${encodeURIComponent(`"from:calendly.com AND received>=${since.slice(0, 10)}"`)}&$top=50&$select=${FIELDS.replace(",internetMessageHeaders", "")}`, token, 10);
-      for (const m of await unseen(found.filter((x) => isCalendly(addr(x.from))))) {
-        const b = parseCalendly(m);
-        await markSeen(m, b ? "booking" : "no", b ? await onBooking(m, b) : null);
-      }
+      await bookings(await pages(`${box(mb)}?$search=${encodeURIComponent(`"from:calendly.com AND received>=${since.slice(0, 10)}"`)}&$top=50&$select=${FIELDS.replace(",internetMessageHeaders", "")}`, token, 10));
+    });
+    // The search above leaves out junk, and a booking caught there must not be lost.
+    await look(`calendly_junk:${mb}`, async (since) => {
+      await bookings(await pages(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mb)}/mailFolders/junkemail/messages?$filter=${encodeURIComponent(`receivedDateTime ge ${since}`)}&$orderby=receivedDateTime desc&$top=50&$select=${FIELDS.replace(",internetMessageHeaders", "")}`, token, 40));
     });
   }
   const info = sharedMailbox();
   await look(`inbox:${info}`, async (since) => {
-    const binned = await binnedFolders(info, token);
+    const [junk, deleted] = await specialFolders(info, token);
     const found = await pages(`${box(info)}?$filter=${encodeURIComponent(`receivedDateTime ge ${since}`)}&$orderby=receivedDateTime desc&$top=50&$select=${FIELDS}`, token, 40);
-    // Junk and deleted mail is not marked as seen, so one moved back to the inbox can still be picked up.
-    const fresh = await unseen(outsideFolders(found, binned).filter((m) => !isCalendly(addr(m.from))));
+    // Junk is included, marked for a person to check: a real enquiry can land there. Deleted mail is left out, and
+    // not marked as seen, so one moved back to the inbox can still be picked up.
+    const fresh = await unseen(outsideFolders(found, [deleted!]).filter((m) => !isCalendly(addr(m.from))));
     if (!fresh.length) return;
     const ctx = await clientContext();
-    for (const m of fresh) { const r = await onEnquiry(m, ctx, token); await markSeen(m, r.outcome, r.id); }
+    for (const m of fresh) { const r = await onEnquiry(m, ctx, token, m.parentFolderId === junk); await markSeen(m, r.outcome, r.id); }
   });
   return "done";
 }

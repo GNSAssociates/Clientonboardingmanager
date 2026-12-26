@@ -153,7 +153,7 @@ export function classifyEnquiry(m: ScanMessage, ctx: EnquiryContext): EnquiryVer
   return no("does not read like an enquiry");
 }
 
-/** Leaves out what sits in the given folders (Junk Email, Deleted Items). */
+/** Leaves out what sits in the given folders (Deleted Items). */
 export const outsideFolders = <T extends { parentFolderId?: string }>(messages: T[], folderIds: string[]): T[] =>
   messages.filter((m) => !m.parentFolderId || !folderIds.includes(m.parentFolderId));
 
