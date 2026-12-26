@@ -20,6 +20,7 @@ export interface GraphMessage {
   webLink?: string;
   hasAttachments?: boolean;
   isDraft?: boolean;
+  parentFolderId?: string;
 }
 
 export interface LeadEmail {

@@ -13,7 +13,7 @@ import { getDb } from "@gns/db";
 import { sql } from "drizzle-orm";
 import { getGraphToken } from "./onedrive";
 import { addr, domainOf, searchableEmail } from "./lead-mail-match";
-import { bodyText, classifyEnquiry, isCalendly, isFreeMail, parseCalendly, phoneIn, type CalendlyBooking, type EnquiryContext, type ScanMessage } from "./lead-scan-rules";
+import { bodyText, classifyEnquiry, isCalendly, isFreeMail, outsideFolders, parseCalendly, phoneIn, type CalendlyBooking, type EnquiryContext, type ScanMessage } from "./lead-scan-rules";
 import { parseLead } from "./lead-parse";
 import { getLead, insertLead, updateLead } from "./lead-store";
 import { calendlyMailboxes, logLeadEvent, ourDomains, sharedMailbox } from "./lead-history";
@@ -154,7 +154,17 @@ async function look(source: string, fn: (since: string) => Promise<void>): Promi
     ON CONFLICT (source) DO UPDATE SET ok_at = COALESCE(EXCLUDED.ok_at, lead_scan_state.ok_at), error = EXCLUDED.error`);
 }
 
-const FIELDS = "id,internetMessageId,subject,from,receivedDateTime,sentDateTime,isDraft,body,internetMessageHeaders";
+const FIELDS = "id,internetMessageId,subject,from,receivedDateTime,sentDateTime,isDraft,parentFolderId,body,internetMessageHeaders";
+
+/** The ids of a mailbox's Junk Email and Deleted Items folders. */
+async function binnedFolders(mailbox: string, token: string): Promise<string[]> {
+  return Promise.all(["junkemail", "deleteditems"].map(async (name) => {
+    const res = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailbox)}/mailFolders/${name}?$select=id`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30000) });
+    const j = (await res.json().catch(() => ({}))) as { id?: string; error?: { message?: string } };
+    if (!res.ok || !j.id) throw new GraphError(res.status, j.error?.message ?? `Graph ${res.status}`);
+    return j.id;
+  }));
+}
 
 /** Look now, unless somebody else started within the last few minutes. */
 export async function scanLeads(minGapMinutes = 5): Promise<"done" | "recent" | "not_configured"> {
@@ -180,8 +190,10 @@ export async function scanLeads(minGapMinutes = 5): Promise<"done" | "recent" | 
   }
   const info = sharedMailbox();
   await look(`inbox:${info}`, async (since) => {
+    const binned = await binnedFolders(info, token);
     const found = await pages(`${box(info)}?$filter=${encodeURIComponent(`receivedDateTime ge ${since}`)}&$orderby=receivedDateTime desc&$top=50&$select=${FIELDS}`, token, 40);
-    const fresh = await unseen(found.filter((m) => !isCalendly(addr(m.from))));
+    // Junk and deleted mail is not marked as seen, so one moved back to the inbox can still be picked up.
+    const fresh = await unseen(outsideFolders(found, binned).filter((m) => !isCalendly(addr(m.from))));
     if (!fresh.length) return;
     const ctx = await clientContext();
     for (const m of fresh) { const r = await onEnquiry(m, ctx, token); await markSeen(m, r.outcome, r.id); }

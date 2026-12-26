@@ -4,7 +4,7 @@
  *   npx tsx apps/web/scripts/test-lead-scan.mts
  */
 import assert from "node:assert/strict";
-import { parseCalendly, classifyEnquiry, readDate, phoneIn, pickLink, bodyText, type ScanMessage } from "../lib/lead-scan-rules.ts";
+import { parseCalendly, classifyEnquiry, readDate, phoneIn, pickLink, outsideFolders, bodyText, type ScanMessage } from "../lib/lead-scan-rules.ts";
 import { canSeeLead, readableMailboxes, type LeadAccess } from "../lib/lead-access-rules.ts";
 
 let passed = 0;
@@ -54,6 +54,10 @@ test("the same booking as HTML, with labels on one line", () => {
   const html = "<html><head><style>p{}</style></head><body><p><b>Invitee:</b> Jane Sample</p><p><b>Invitee Email:</b> <a href='mailto:x'>jane@example.com</a></p><p>Event Date/Time: 9:30am - December 5, 2026</p></body></html>";
   const b = parseCalendly(msg("no-reply@calendly.com", "New Event: Jane", "", { body: { contentType: "html", content: html } }))!;
   assert.deepEqual([b.name, b.email, b.whenDate, b.answers], ["Jane Sample", "jane@example.com", "2026-12-05", null]);
+});
+test("junk and deleted mail is left out", () => {
+  const f = (id: string, parentFolderId?: string) => ({ id, parentFolderId });
+  assert.deepEqual(outsideFolders([f("a", "inbox"), f("b", "junk"), f("c", "bin"), f("d")], ["junk", "bin"]).map((m) => m.id), ["a", "d"]);
 });
 test("a cancellation is recognised; other Calendly mail and look-alikes are not", () => {
   assert.equal(parseCalendly(msg("notifications@calendly.com", "Canceled: Jane Sample", booking))!.kind, "cancelled");

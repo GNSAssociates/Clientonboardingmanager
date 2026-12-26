@@ -210,21 +210,36 @@ async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Prom
 }
 
 async function graphGet(url: string, token: string): Promise<{ status: number; json: any }> {
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(12000) });
+  const get = () => fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(12000) });
+  let res = await get();
+  // Microsoft limits how many requests one mailbox takes at a time: wait as asked, then try once more.
+  if (res.status === 429 || res.status === 503) {
+    await new Promise((r) => setTimeout(r, Math.min(Number(res.headers.get("retry-after")) || 2, 8) * 1000));
+    res = await get();
+  }
   const json = await res.json().catch(() => ({}));
   return { status: res.status, json };
 }
 
+/** The internet message id of the info@ email a lead was made from, if it was made from one. */
+async function originalMessageId(leadId: string): Promise<string | null> {
+  const rows = (await getDb().execute(sql`SELECT dedupe_key FROM leads WHERE id = ${leadId}::uuid AND source = 'email' AND dedupe_key LIKE 'mail:<%'`)) as unknown as Array<{ dedupe_key: string }>;
+  return rows[0]?.dedupe_key.slice(5) ?? null;
+}
+
 /**
  * Every email between `leadEmail` and any GNS mailbox, newest first.
- * Cached for two minutes per address; `fresh` skips the cache.
+ * Cached for two minutes per address; `fresh` skips the cache. With `leadId`, the email
+ * the lead was made from is always included: the search leaves out junk and deleted mail.
  */
-export async function leadEmailHistory(leadEmail: string | null, opts: { fresh?: boolean } = {}): Promise<MailHistory> {
+export async function leadEmailHistory(leadEmail: string | null, opts: { fresh?: boolean; leadId?: string } = {}): Promise<MailHistory> {
   const email = searchableEmail(leadEmail);
   // A colleague's address would bring up everything they ever wrote: never searched.
   if (!email || isOurs(email, ourDomains())) return { emails: [], access: "ok", mailboxesSearched: 0, skipped: [], searchedFor: null };
 
-  const hit = cache.get(email);
+  const original = opts.leadId ? await originalMessageId(opts.leadId) : null;
+  const cacheKey = `${email}|${original ?? ""}`;
+  const hit = cache.get(cacheKey);
   if (!opts.fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.value;
 
   const token = await getGraphToken();
@@ -261,6 +276,14 @@ export async function leadEmailHistory(leadEmail: string | null, opts: { fresh?:
 
   const found: Array<{ mailbox: string; message: GraphMessage; attachments?: string[] }> = [];
   for (const r of results) for (const m of r.messages) found.push({ mailbox: r.mb, message: m });
+
+  if (original && !found.some((f) => f.message.internetMessageId?.trim() === original)) {
+    try {
+      const filter = encodeURIComponent(`internetMessageId eq '${original.replace(/'/g, "''")}'`);
+      const r = await graphGet(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(sharedMailbox())}/messages?$filter=${filter}&$select=${select}`, token);
+      for (const m of (r.status === 200 ? r.json.value ?? [] : []) as GraphMessage[]) found.push({ mailbox: sharedMailbox(), message: m });
+    } catch (e) { console.error("lead's original email not read:", e); }
+  }
 
   // Attachment names, so a quote sent as "GNS fee proposal.pdf" is recognised.
   // Only for the most recent messages that have any, to keep this quick.
@@ -313,13 +336,13 @@ export async function leadEmailHistory(leadEmail: string | null, opts: { fresh?:
     skipped: results.filter((r) => r.status !== 200 && r.status !== 404).map((r) => r.mb),
     searchedFor: email,
   };
-  cache.set(email, { at: Date.now(), value });
+  cache.set(cacheKey, { at: Date.now(), value });
   return value;
 }
 
 /** The text of one email in this lead's history. Only an email found by the lead's own address can be read. */
-export async function leadEmailText(leadEmail: string | null, key: string, only: string[] | null = null): Promise<string | null> {
-  const mail = await leadEmailHistory(leadEmail);
+export async function leadEmailText(lead: { id: string; email: string | null }, key: string, only: string[] | null = null): Promise<string | null> {
+  const mail = await leadEmailHistory(lead.email, { leadId: lead.id });
   const copies = Object.entries(mail.emails.find((e) => e.key === key)?.copies ?? {}).filter(([mailbox]) => !only || only.includes(mailbox));
   const token = copies.length ? await getGraphToken() : null;
   if (!token) return null;

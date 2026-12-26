@@ -153,6 +153,10 @@ export function classifyEnquiry(m: ScanMessage, ctx: EnquiryContext): EnquiryVer
   return no("does not read like an enquiry");
 }
 
+/** Leaves out what sits in the given folders (Junk Email, Deleted Items). */
+export const outsideFolders = <T extends { parentFolderId?: string }>(messages: T[], folderIds: string[]): T[] =>
+  messages.filter((m) => !m.parentFolderId || !folderIds.includes(m.parentFolderId));
+
 /** The first UK phone number in what they wrote. */
 export function phoneIn(text: string): string | null {
   return text.match(/(?:\+44\s?\(?0?\)?|\b0)(?:[\s-]?\d){9,10}\b/)?.[0]?.trim() ?? null;

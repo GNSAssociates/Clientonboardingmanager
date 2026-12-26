@@ -33,7 +33,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     const fresh = req.nextUrl.searchParams.get("fresh") === "1";
     const [events, mail] = await Promise.all([
       listLeadEvents(lead.id),
-      leadEmailHistory(lead.email, { fresh }).catch((e) => {
+      leadEmailHistory(lead.email, { fresh, leadId: lead.id }).catch((e) => {
         console.error("lead email history failed:", e);
         return { emails: [], access: "error" as const, mailboxesSearched: 0, skipped: [], searchedFor: lead.email };
       }),

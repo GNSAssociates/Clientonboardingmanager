@@ -13,9 +13,9 @@ A **New** lead moves to **Contacted** by itself once a GNS reply is found, or wh
 
 ## How inquiries are kept apart from day-to-day mail
 
-Nothing reads info@ to find leads. A lead is created only by a website form submission (the WordPress plugin) or by **Add lead**. Email history then searches for **that lead's exact address**, so HMRC, Companies House, suppliers and clients never appear on a lead.
+Leads come from the website form, Calendly bookings, emails to info@ that read like an enquiry (see "Leads that arrive by themselves") and **Add lead**. Email history then searches for **that lead's exact address**, so HMRC, Companies House, suppliers and clients never appear on a lead.
 
-An enquiry that arrives as a plain email (not via a form) is added with **Add lead**; its emails then appear automatically.
+The email a lead was made from always shows, even if it has since been moved to Junk Email or Deleted Items (Microsoft's search leaves those out).
 
 ## One-off setup: Microsoft 365 permissions (admin)
 
@@ -56,6 +56,7 @@ Uses the same Mail.Read permission; without it the Leads page shows a note namin
   Contacted, to follow up today. Nothing needs installing in WordPress or Calendly.
 - **info@**: a new email that asks about accountancy work becomes a New lead. Unclear ones are marked CHECK, with
   "Yes, a lead" and "Not a lead" buttons. Existing clients, HMRC, automatic mail, sellers, job hunters and GNS staff are ignored.
+  Junk Email and Deleted Items are not looked at. One moved back to the inbox within a day of arriving is still picked up.
   The rules are in `apps/web/lib/lead-scan-rules.ts`.
 - The first look goes back 60 days. After that it looks when somebody opens the Leads page, at most every five minutes. To look
   when nobody has it open, the server needs a scheduled job every 10 minutes:
