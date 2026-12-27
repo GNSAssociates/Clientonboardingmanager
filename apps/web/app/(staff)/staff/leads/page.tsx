@@ -65,7 +65,6 @@ export default function LeadsPage() {
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [counts, setCounts] = useState<Counts | null>(null);
   const [connected, setConnected] = useState(true);
-  const [ready, setReady] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [access, setAccess] = useState<{ level: LeadLevel; manage: boolean } | null>(null);
@@ -82,7 +81,7 @@ export default function LeadsPage() {
       setLeads(j.leads);
       setCounts(j.counts);
       setAccess(j.access ?? null); setPeople(j.people ?? []); setScan(j.scan ?? null);
-      setConnected(Boolean(j.websiteConnected)); setReady(Boolean(j.websiteReady));
+      setConnected(Boolean(j.websiteConnected));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -145,7 +144,7 @@ export default function LeadsPage() {
         </div>
       </header>
 
-      {access?.level === 'all' && !connected && <ConnectBanner ready={ready} />}
+      {access?.level === 'all' && !connected && <ConnectBanner />}
       {scan && scan.problems.length > 0 && <ScanBanner scan={scan} />}
 
       <div className="flex flex-wrap items-center gap-1.5">
@@ -986,16 +985,14 @@ function AccessDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Shown until the first enquiry arrives from the website. */
-function ConnectBanner({ ready }: { ready: boolean }) {
+/** Shown until the website's enquiries are coming in. */
+function ConnectBanner() {
   return (
     <div className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 flex items-start gap-2">
       <PlugZap size={16} className="mt-0.5 shrink-0" />
       <div>
-        {ready
-          ? <><b>Ready for the website; no enquiry has arrived from it yet.</b> In WordPress, install the GNS Leads Bridge plugin, then under
-              Settings → GNS Leads paste the secret, press <b>Save and test</b>, and send past enquiries. This note goes when the first one arrives.</>
-          : <><b>The website is not connected yet.</b> The server has no leads secret set, so WordPress cannot send enquiries. Leads can be added by hand.</>}
+        <b>Website enquiries are not coming in yet.</b> They are read from the form emails the website sends to info@.
+        This note goes once that mailbox has been read.
       </div>
     </div>
   );

@@ -10,7 +10,6 @@ import { z } from "zod";
 import { parseLead, LEAD_STATUSES, LEAD_SOURCE_LABELS, type LeadSource } from "@/lib/lead-parse";
 import { logLeadEvent } from "@/lib/lead-history";
 import { hasWebsiteLead, insertLead, listLeads, leadCounts, type LeadView } from "@/lib/lead-store";
-import { leadsSecretConfigured } from "@/lib/leads-auth";
 import { leadsPeople, leadsViewer } from "@/lib/lead-access";
 import { scanLeads, scanStatus } from "@/lib/lead-scan";
 import { FIRMS } from "@/lib/firms";
@@ -39,7 +38,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       leads, counts, scan, access: { level: viewer.level, manage: viewer.manage },
       people: people.filter((p) => p.level !== "none").map((p) => ({ id: p.id, name: p.name })),
-      websiteReady: leadsSecretConfigured(), websiteConnected: leadsSecretConfigured() && (await hasWebsiteLead()) });
+      websiteConnected: Boolean(scan?.websiteOk) || (await hasWebsiteLead()) });
   } catch (e) {
     console.error("list leads failed:", e);
     return NextResponse.json({ error: "could_not_load" }, { status: 500 });

@@ -1,6 +1,7 @@
 /**
  * Finding new leads in the mailboxes:
  *  - Calendly's booking emails (LEADS_CALENDLY_MAILBOXES, default lg@ and info@);
+ *  - the website's form emails to info@ (from LEADS_WEBSITE_SENDERS);
  *  - emails to info@ that read like somebody asking for an accountant.
  *
  * Runs at most every few minutes: when somebody has the Leads page open, and from
@@ -13,10 +14,10 @@ import { getDb } from "@gns/db";
 import { sql } from "drizzle-orm";
 import { getGraphToken } from "./onedrive";
 import { addr, domainOf, searchableEmail } from "./lead-mail-match";
-import { bodyText, classifyEnquiry, isCalendly, isFreeMail, outsideFolders, parseCalendly, phoneIn, type CalendlyBooking, type EnquiryContext, type ScanMessage } from "./lead-scan-rules";
+import { bodyText, classifyEnquiry, isCalendly, isFreeMail, outsideFolders, parseCalendly, parseWebsiteForm, phoneIn, type CalendlyBooking, type EnquiryContext, type ScanMessage } from "./lead-scan-rules";
 import { parseLead } from "./lead-parse";
 import { getLead, insertLead, updateLead } from "./lead-store";
-import { calendlyMailboxes, logLeadEvent, ourDomains, sharedMailbox } from "./lead-history";
+import { calendlyMailboxes, logLeadEvent, ourDomains, sharedMailbox, websiteSenders } from "./lead-history";
 
 const FIRST_LOOK_DAYS = 60;
 const DAY = 86400_000;
@@ -35,10 +36,10 @@ function ensureTables(): Promise<void> {
 
 class GraphError extends Error { constructor(public status: number, m: string) { super(m); } }
 
-async function pages(url: string, token: string, max: number): Promise<ScanMessage[]> {
+async function pages(url: string, token: string, max: number, format: "text" | "html" = "text"): Promise<ScanMessage[]> {
   const out: ScanMessage[] = [];
   for (let next: string | undefined = url, n = 0; next && n < max; n++) {
-    const res: Response = await fetch(next, { headers: { Authorization: `Bearer ${token}`, Prefer: 'outlook.body-content-type="text"' }, signal: AbortSignal.timeout(30000) });
+    const res: Response = await fetch(next, { headers: { Authorization: `Bearer ${token}`, Prefer: `outlook.body-content-type="${format}"` }, signal: AbortSignal.timeout(30000) });
     const j = (await res.json().catch(() => ({}))) as { value?: ScanMessage[]; "@odata.nextLink"?: string; error?: { message?: string } };
     if (!res.ok) throw new GraphError(res.status, j.error?.message ?? `Graph ${res.status}`);
     out.push(...(j.value ?? []));
@@ -48,20 +49,22 @@ async function pages(url: string, token: string, max: number): Promise<ScanMessa
 }
 
 const keyOf = (m: ScanMessage) => (m.internetMessageId?.trim() || m.id).slice(0, 500);
+/** Form emails are remembered apart: the look for enquiries sees the same emails and passes over them. */
+const formKey = (m: ScanMessage) => `form:${keyOf(m)}`;
 const at = (m: ScanMessage) => m.receivedDateTime ?? m.sentDateTime ?? new Date().toISOString();
 
-async function unseen(messages: ScanMessage[]): Promise<ScanMessage[]> {
+async function unseen(messages: ScanMessage[], key = keyOf): Promise<ScanMessage[]> {
   const seen = new Set<string>();
   for (let i = 0; i < messages.length; i += 200) {
-    const keys = messages.slice(i, i + 200).map(keyOf);
+    const keys = messages.slice(i, i + 200).map(key);
     const rows = (await getDb().execute(sql`SELECT key FROM lead_mail_seen WHERE key IN (${sql.join(keys.map((k) => sql`${k}`), sql`, `)})`)) as unknown as Array<{ key: string }>;
     rows.forEach((r) => seen.add(r.key));
   }
   // Oldest first, so a booking comes before its cancellation.
-  return messages.filter((m) => !seen.has(keyOf(m))).sort((a, b) => at(a).localeCompare(at(b)));
+  return messages.filter((m) => !seen.has(key(m))).sort((a, b) => at(a).localeCompare(at(b)));
 }
-const markSeen = (m: ScanMessage, outcome: string, leadId: string | null = null) =>
-  getDb().execute(sql`INSERT INTO lead_mail_seen (key, outcome, lead_id) VALUES (${keyOf(m)}, ${outcome}, ${leadId}::uuid) ON CONFLICT (key) DO NOTHING`);
+const markSeen = (m: ScanMessage, outcome: string, leadId: string | null = null, key = keyOf) =>
+  getDb().execute(sql`INSERT INTO lead_mail_seen (key, outcome, lead_id) VALUES (${key(m)}, ${outcome}, ${leadId}::uuid) ON CONFLICT (key) DO NOTHING`);
 
 /** A lead already open for this address, or one from the last 90 days. */
 async function existingLead(email: string): Promise<string | null> {
@@ -138,6 +141,25 @@ async function onEnquiry(m: ScanMessage, ctx: EnquiryContext, token: string, inJ
   return { outcome: check ? "check" : "lead", id: r.id };
 }
 
+async function onWebsiteForm(m: ScanMessage, ctx: EnquiryContext, inJunk: boolean): Promise<{ outcome: string; id: string | null }> {
+  const f = parseWebsiteForm(m, ctx.ourDomains);
+  if (!f) return { outcome: "no", id: null };
+  const p = parseLead({ name: f.name ?? "", email: f.email ?? "", phone: f.phone ?? "", company: f.company ?? "", message: f.message, form_name: f.formName, submitted_at: at(m) });
+  const had = p.email ? await existingLead(p.email) : null;
+  if (had) {
+    // Not when WordPress already sent this same enquiry directly.
+    const lead = await getLead(had);
+    if (!lead || lead.source !== "website" || Math.abs(Date.parse(lead.receivedAt) - Date.parse(at(m))) > DAY)
+      await logLeadEvent({ leadId: had, kind: "contact", channel: "email", direction: "in", at: at(m), text: `Filled in the website form (${f.formName}): ${f.message}` });
+    return { outcome: "existing", id: had };
+  }
+  const client = !!p.email && (ctx.knownEmails.has(p.email) || ctx.knownDomains.has(domainOf(p.email)));
+  const check = [inJunk && "it was in the Junk folder", client && "already a client", f.check].filter(Boolean).join("; ") || null;
+  const r = await insertLead(p, { source: "website", firmSlug: "gns", dedupeKey: `mail:${keyOf(m)}`, checkReason: check });
+  if (r.created) await logLeadEvent({ leadId: r.id, kind: "created", at: at(m), text: `Enquiry received from the website (${f.formName})${check ? `, to check: ${check}` : ""}.` });
+  return { outcome: check ? "check" : "lead", id: r.id };
+}
+
 /** One mailbox: look from the last good look, and remember this one only if it all worked. */
 async function look(source: string, fn: (since: string) => Promise<void>): Promise<void> {
   const db = getDb();
@@ -154,6 +176,7 @@ async function look(source: string, fn: (since: string) => Promise<void>): Promi
     ON CONFLICT (source) DO UPDATE SET ok_at = COALESCE(EXCLUDED.ok_at, lead_scan_state.ok_at), error = EXCLUDED.error`);
 }
 
+const websiteSource = () => `website:${sharedMailbox()}`;
 const FIELDS = "id,internetMessageId,subject,from,receivedDateTime,sentDateTime,isDraft,parentFolderId,body,internetMessageHeaders";
 
 /** The ids of a mailbox's Junk Email and Deleted Items folders, in that order. */
@@ -195,6 +218,17 @@ export async function scanLeads(minGapMinutes = 5): Promise<"done" | "recent" | 
     });
   }
   const info = sharedMailbox();
+  // Before the look for enquiries, so a form comes in as a website enquiry and later emails join that lead.
+  await look(websiteSource(), async (since) => {
+    const [junk, deleted] = await specialFolders(info, token);
+    const found: ScanMessage[] = [];
+    for (const sender of websiteSenders())
+      found.push(...await pages(`${box(info)}?$filter=${encodeURIComponent(`receivedDateTime ge ${since} and from/emailAddress/address eq '${sender}'`)}&$top=50&$select=${FIELDS.replace("internetMessageHeaders", "replyTo,toRecipients,ccRecipients")}`, token, 40, "html"));
+    const fresh = await unseen(outsideFolders(found, [deleted!]), formKey);
+    if (!fresh.length) return;
+    const ctx = await clientContext();
+    for (const m of fresh) { const r = await onWebsiteForm(m, ctx, m.parentFolderId === junk); await markSeen(m, r.outcome, r.id, formKey); }
+  });
   await look(`inbox:${info}`, async (since) => {
     const [junk, deleted] = await specialFolders(info, token);
     const found = await pages(`${box(info)}?$filter=${encodeURIComponent(`receivedDateTime ge ${since}`)}&$orderby=receivedDateTime desc&$top=50&$select=${FIELDS}`, token, 40);
@@ -208,10 +242,10 @@ export async function scanLeads(minGapMinutes = 5): Promise<"done" | "recent" | 
   return "done";
 }
 
-export interface ScanStatus { okAt: string | null; /** Which Microsoft app registration needs the permission (an id, not a secret). */ appId: string | null; problems: Array<{ source: string; error: string }> }
+export interface ScanStatus { okAt: string | null; /** Which Microsoft app registration needs the permission (an id, not a secret). */ appId: string | null; /** The website's form emails are being read. */ websiteOk: boolean; problems: Array<{ source: string; error: string }> }
 export async function scanStatus(): Promise<ScanStatus> {
   await ensureTables();
   const rows = (await getDb().execute(sql`SELECT source, ok_at, error FROM lead_scan_state WHERE source <> 'all'`)) as unknown as Array<{ source: string; ok_at: string | null; error: string | null }>;
   const oks = rows.filter((r) => r.ok_at).map((r) => new Date(r.ok_at!).toISOString()).sort();
-  return { okAt: oks.at(-1) ?? null, appId: (process.env.ENTRA_CLIENT_ID ?? process.env.MS_GRAPH_CLIENT_ID)?.trim() || null, problems: rows.filter((r) => r.error).map((r) => ({ source: r.source, error: r.error! })) };
+  return { okAt: oks.at(-1) ?? null, appId: (process.env.ENTRA_CLIENT_ID ?? process.env.MS_GRAPH_CLIENT_ID)?.trim() || null, websiteOk: rows.some((r) => r.source === websiteSource() && r.ok_at && !r.error), problems: rows.filter((r) => r.error).map((r) => ({ source: r.source, error: r.error! })) };
 }

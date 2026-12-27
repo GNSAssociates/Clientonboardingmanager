@@ -4,7 +4,7 @@
  *   npx tsx apps/web/scripts/test-lead-scan.mts
  */
 import assert from "node:assert/strict";
-import { parseCalendly, classifyEnquiry, readDate, phoneIn, pickLink, outsideFolders, bodyText, type ScanMessage } from "../lib/lead-scan-rules.ts";
+import { parseCalendly, classifyEnquiry, readDate, parseWebsiteForm, phoneIn, pickLink, outsideFolders, bodyText, type ScanMessage } from "../lib/lead-scan-rules.ts";
 import { canSeeLead, readableMailboxes, type LeadAccess } from "../lib/lead-access-rules.ts";
 
 let passed = 0;
@@ -97,6 +97,39 @@ test("dates and phone numbers", () => {
   assert.equal(phoneIn("call me on 07700 900123 today"), "07700 900123");
   assert.equal(phoneIn("ref 123"), null);
   assert.equal(bodyText(msg("a@b.com", "", "a  b\r\n\r\n\r\n\r\nc")), "a b\n\nc");
+});
+const html = (rows: Array<[string, string]>) => `<html><head><style>td{x:y}</style></head><body><table>${rows.map(([l, v]) => `<tr><td><strong>${l}</strong></td></tr>\n<tr><td>${v}</td></tr>`).join("")}</table><p>Sent from <a href="https://x">GNS Associates</a></p></body></html>`;
+const site = (subject: string, content: string, over: Partial<ScanMessage> = {}) =>
+  parseWebsiteForm(msg("info@gnsuk.com", subject, content, { toRecipients: [{ emailAddress: { address: "info@gnsassociates.co.uk" } }], ...over }), ctx.ourDomains);
+test("website: Contact Form, as HTML and as text", () => {
+  const f = site("Contact Form", html([["Name", "Jane &amp; Co"], ["Email", '<a href="mailto:Jane@example.com">Jane@example.com</a>'], ["Message", "I need an accountant.<br>My name:<br>Name<br>is above"]]), { body: undefined });
+  assert.equal(f, null); // no body at all: nobody to answer
+  const h = parseWebsiteForm({ id: "1", subject: "Contact Form", body: { contentType: "html", content: html([["Name", "Jane &amp; Co"], ["Email", '<a href="mailto:Jane@example.com">Jane@example.com</a>'], ["Message", "I need an accountant.<br>Name<br>is above"]]) } }, ctx.ourDomains)!;
+  assert.deepEqual([h.name, h.email, h.message, h.check, h.formName], ["Jane & Co", "jane@example.com", "I need an accountant.\nName\nis above", null, "Contact Form"]);
+  const t = site("Contact Form", "Name\nJo\n\nEmail\njo@example.com<mailto:jo@example.com>\n\nPhone Number\n07700 900123\n\nTurnover\n50k\n\nMessage\nHello\n\nSent from GNS Associates")!;
+  assert.deepEqual([t.email, t.phone, t.message], ["jo@example.com", "07700 900123", "Hello\nTurnover\n50k"]);
+});
+test("website: a sales message comes in to check, not dropped", () =>
+  assert.match(site("Contact Form", "Name\nX\nEmail\nx@example.com\nMessage\nThis is not a request for accounting services")!.check!, /selling/));
+test("website: the older 'New email from' form", () => {
+  const f = site("New email from: Ann Lee", "From: Ann Lee <ann@example.com>\nContact Number: 07700900123\nSubject: Self Assessment\n\nNew Inquiry\nMessage Body:\nPlease quote.\n\nRegards,\nGNS Associates")!;
+  assert.deepEqual([f.name, f.email, f.phone, f.message, f.check], ["Ann Lee", "ann@example.com", "07700900123", "Please quote.", null]);
+});
+test("website: tax return request; our own tests are left out", () => {
+  const body = (e: string) => `GNS Associates\nYour 2025/26 tax return request\n\nHi Sam Ray,\n\nThanks, we have your request.\n\nSTATUS: Ready Email: ${e} Phone: 07700900123 Income: Employment\n\nWhat happens next\n\nWe check`;
+  const f = site("Your 2025/26 tax return request: Sam Ray", body("sam@example.com"))!;
+  assert.deepEqual([f.name, f.email, f.phone, f.formName, f.check], ["Sam Ray", "sam@example.com", "07700900123", "Tax return request", null]);
+  assert.match(f.message, /Income: Employment$/);
+  assert.equal(site("Your 2025/26 tax return request: Website Test", body("info@gnsassociates.co.uk")), null);
+});
+test("website: a quote needs somebody to answer", () => {
+  const q = "Hi Sam,\n\nThanks for using our calculator.\nVAT returns £260\n\nThis is a tentative estimate only.";
+  assert.equal(site("Your GNS Associates Tentative Quote", q), null);
+  assert.equal(site("Your GNS Associates Tentative Quote", q, { toRecipients: [{ emailAddress: { address: "Real@example.com" } }] })!.email, "real@example.com");
+});
+test("website: an unknown layout is kept to check; WordPress notices are not", () => {
+  assert.match(site("Referral", "Please call kim@example.com about VAT")!.check!, /layout/);
+  for (const s of ["Your Weekly WPForms Summary for x", "[GNS Associates] New User Registration", "Newsletter Signup Form", "Re: Contact Form"]) assert.equal(site(s, "Email\nz@example.com\nName\nZ"), null, s);
 });
 test("a click opens your own copy first, then info@, then any other", () => {
   const l = { "info@g": "I", "lg@g": "L", "m@g": "M" };

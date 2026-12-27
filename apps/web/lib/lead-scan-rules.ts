@@ -8,9 +8,10 @@
  * "enquiry": clear ones become leads, unclear ones are marked for a person to
  * check, the rest are left alone.
  */
-import { addr, domainOf, isOurs, type GraphMessage } from "./lead-mail-match";
+import { addr, domainOf, isOurs, type GraphAddress, type GraphMessage } from "./lead-mail-match";
 
 export interface ScanMessage extends GraphMessage {
+  replyTo?: GraphAddress[];
   body?: { contentType?: string; content?: string };
   internetMessageHeaders?: Array<{ name?: string; value?: string }>;
 }
@@ -93,6 +94,95 @@ export function parseCalendly(m: ScanMessage): CalendlyBooking | null {
     whenDate: (whenText && readDate(whenText)) || readDate(subject),
     answers,
   };
+}
+
+/* ------------------------------------------------- The website's form emails */
+
+export interface WebsiteForm {
+  formName: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  company: string | null;
+  message: string;
+  /** Why a person should look at it first. Null = clear. */
+  check: string | null;
+}
+
+/** WordPress's own notices, and forms that are not enquiries. */
+const NOT_A_FORM = /weekly wpforms|^\[|password|newsletter|feedback|subscri|please moderate|user registration/i;
+const FIELD_LABELS: Array<[RegExp, "name" | "last" | "email" | "phone" | "company" | "message"]> = [
+  [/^((your|full|first|contact) )?name$/i, "name"],
+  [/^(last|sur|family) ?name$/i, "last"],
+  [/^(your )?e-?mail( address)?$/i, "email"],
+  [/^((your|contact) )?(phone|mobile|telephone|tel|contact|whatsapp)( (number|no))?$/i, "phone"],
+  [/^((your|company|business) )?(company|business|organisation|name of business)( name)?$/i, "company"],
+  [/^((your|additional) )?(message|comments?|enquiry|inquiry|details|questions?)( or message)?$|^how can we help( you)?\??$/i, "message"],
+];
+const SALES = /\bnot an? (request|enquiry|inquiry) (for|about)\b|\bdomain name\b/i;
+
+/**
+ * An email the website sends when somebody fills in a form. They come from the website's own address, so the
+ * person who wrote is found inside. Three layouts are known: a label with its answer below (Contact Form),
+ * "From: Name <address> ... Message Body:" and a letter starting "Hi Name," (tax return request, fee quote).
+ * Any other layout with somebody's address in it still comes in, marked to check. Null = not an enquiry.
+ */
+export function parseWebsiteForm(m: ScanMessage, ourDomains: string[]): WebsiteForm | null {
+  const subject = (m.subject ?? "").trim();
+  if (m.isDraft || NOT_A_FORM.test(subject) || /^(re|fw|fwd)\s*:/i.test(subject)) return null;
+  const text = bodyText(m).split(/\n\s*Sent from /)[0]!.trim();
+  const flat = text.replace(/\s+/g, " ");
+  const found: Partial<Record<"name" | "last" | "email" | "phone" | "company" | "message", string>> = {};
+  let formName = subject.slice(0, 200) || "Website form", known = true;
+
+  const cf7 = flat.match(/From: ?(.*?) ?<([^<>\s]+@[^<>\s]+)>(.*?)(?:Message Body: ?(.*))?$/i);
+  if (/^new email from\b/i.test(subject) && cf7) {
+    formName = cf7[3]!.match(/Subject: ?(.+?)$/i)?.[1]?.trim().slice(0, 200) || "Website form";
+    found.name = cf7[1]; found.email = cf7[2]; found.phone = cf7[3]!.match(/(?:Contact|Phone|Mobile)(?: Number)?: ?([\d\s+()-]{7,20})/i)?.[1];
+    const at = text.search(/Message Body:/i);
+    found.message = at < 0 ? text : text.slice(at).replace(/^Message Body:\s*/i, "").replace(/\s*Regards,\s*GNS Associates\s*$/i, "");
+  } else if (/tax return request|tentative quote/i.test(subject)) {
+    formName = /quote/i.test(subject) ? "Instant Fee Quote" : "Tax return request";
+    found.name = text.match(/^Hi (.+?),\s*$/m)?.[1];
+    found.email = flat.match(new RegExp(`E-?mail: ?(${EMAIL.source})`, "i"))?.[1];
+    found.phone = flat.match(/Phone: ?(\+?[\d\s()-]{7,20})/i)?.[1];
+    found.message = text.replace(/^[\s\S]*?^Hi .+?,\s*$/m, "").split(/\n(?:What happens next|This is a tentative estimate)/i)[0]!;
+  } else {
+    // A label on its own line, the answer below it. What fits no label is kept with the message.
+    let on: keyof typeof found | null = null;
+    const got: Record<string, string[]> = {};
+    for (const line of text.split("\n")) {
+      const label = FIELD_LABELS.find(([re]) => re.test(line.replace(/[\s:*]+$/, "")))?.[1];
+      if (label && !got[label]) { on = label; got[label] = []; }
+      else if (on) got[on]!.push(line);
+      else if (line) (got.before ??= []).push(line);
+    }
+    const spare: string[] = [];
+    for (const k of ["name", "last", "email", "phone", "company"] as const) {
+      const [first, ...rest] = (got[k] ?? []).filter(Boolean);
+      found[k] = first;
+      spare.push(...rest);
+    }
+    known = !!got.email && (!!got.message || !!got.name);
+    found.message = known ? [(got.message ?? []).join("\n").trim(), ...spare].filter(Boolean).join("\n") : text;
+  }
+
+  const typed = found.email?.match(EMAIL)?.[0]?.toLowerCase() ?? null;
+  // We test our own forms with our own address.
+  if (typed && isOurs(typed, ourDomains)) return null;
+  const others = [...(m.replyTo ?? []), ...(m.toRecipients ?? []), ...(m.ccRecipients ?? [])].map(addr);
+  if (!known) others.push(...(text.match(new RegExp(EMAIL.source, "gi")) ?? []).map((e) => e.toLowerCase()));
+  const email = typed ?? others.find((e): e is string => !!e && !isOurs(e, ourDomains)) ?? null;
+  const phone = found.phone?.trim() || null;
+  // A quote or a notice with nobody to answer is one of our own tests, or WordPress talking to itself.
+  if (!email && !phone) return null;
+
+  const message = (found.message ?? "").trim().slice(0, 4000);
+  const check = [
+    !known && "a website email in a layout we do not know",
+    (SELLING.test(message) || SALES.test(message)) && "it may be somebody selling",
+  ].filter(Boolean).join("; ") || null;
+  return { formName, name: [found.name, found.last].filter(Boolean).join(" ").trim().slice(0, 200) || null, email, phone, company: found.company?.slice(0, 300) ?? null, message, check };
 }
 
 /* --------------------------------------------------------- Emails to info@ */

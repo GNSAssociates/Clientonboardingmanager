@@ -232,6 +232,18 @@ export async function hasWebsiteLead(): Promise<boolean> {
   return rows.length > 0;
 }
 
+const words = (s: string | null) => (s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 100);
+
+/** The same website enquiry, already read from its email in info@. Stops a second copy once WordPress also sends it directly. */
+export async function enquiryFromEmail(p: ParsedLead): Promise<string | null> {
+  if (!p.email) return null;
+  await ensureLeadsTable();
+  const rows = (await getDb().execute(sql`
+    SELECT id, message FROM leads WHERE source = 'website' AND dedupe_key LIKE 'mail:%' AND lower(email) = ${p.email}
+      AND abs(extract(epoch FROM received_at - COALESCE(${p.submittedAt}::timestamptz, now()))) < 86400`)) as unknown as Array<{ id: string; message: string | null }>;
+  return rows.find((r) => words(r.message) === words(p.message))?.id ?? null;
+}
+
 export async function getLead(id: string): Promise<Lead | null> {
   await ensureLeadsTable();
   const db = getDb();

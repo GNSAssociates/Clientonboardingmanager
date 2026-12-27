@@ -77,13 +77,17 @@ export function looksLikeQuote(subject: string, attachments: string[]): boolean 
 export function mergeMailboxResults(
   found: Array<{ mailbox: string; message: GraphMessage; attachments?: string[] }>,
   ourDomains: string[],
+  /** Addresses the website sends its form emails from: to us, those are the visitor writing in. */
+  websiteSenders: string[] = [],
 ): LeadEmail[] {
   const byKey = new Map<string, LeadEmail>();
 
   for (const { mailbox, message: m, attachments = [] } of found) {
     if (m.isDraft) continue;
     const from = addr(m.from);
-    const direction: "in" | "out" = isOurs(from, ourDomains) ? "out" : "in";
+    const people = [...(m.toRecipients ?? []), ...(m.ccRecipients ?? [])].map(addr);
+    const formEmail = !!from && websiteSenders.includes(from) && people.every((p) => isOurs(p, ourDomains));
+    const direction: "in" | "out" = isOurs(from, ourDomains) && !formEmail ? "out" : "in";
     const at = (direction === "out" ? m.sentDateTime : m.receivedDateTime) ?? m.receivedDateTime ?? m.sentDateTime ?? "";
     const key = m.internetMessageId?.trim() || `${from}|${m.subject ?? ""}|${at.slice(0, 16)}`;
 

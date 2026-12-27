@@ -54,6 +54,11 @@ Uses the same Mail.Read permission; without it the Leads page shows a note namin
 - **Calendly**: booking emails are read from `LEADS_CALENDLY_MAILBOXES` (default lg@gnsassociates.co.uk) and info@. A booking
   becomes a lead at the Meeting stage with the meeting date as its follow-up. A cancellation is noted and moves it back to
   Contacted, to follow up today. Nothing needs installing in WordPress or Calendly.
+- **Website forms**: read from the emails the website sends to info@ (from `LEADS_WEBSITE_SENDERS`, default info@gnsuk.com), so
+  nothing needs setting up in WordPress. The Contact Form, "New email from" and tax return request layouts are known; any other
+  website email with somebody's address in it comes in marked CHECK. Junk Email is included, Deleted Items is not. Our own tests
+  (sent with a GNS address), newsletter and feedback forms are left out. **Limit:** a form that never emails info@ cannot be seen
+  this way. The GNS Leads Bridge plugin (needs the leads secret) sends every form directly; using both makes no duplicates.
 - **info@**: a new email that asks about accountancy work becomes a New lead. Unclear ones are marked CHECK, with
   "Yes, a lead" and "Not a lead" buttons. Existing clients, HMRC, automatic mail, sellers, job hunters and GNS staff are ignored.
   Junk Email is looked at too, for enquiries and Calendly bookings; an enquiry found there is always marked CHECK.

@@ -171,6 +171,9 @@ export function ourDomains(): string[] {
 
 export const sharedMailbox = () => (process.env.MAIL_FROM_EMAIL ?? "info@gnsassociates.co.uk").trim().toLowerCase();
 
+/** The addresses the website sends its form emails from. */
+export const websiteSenders = (): string[] => (process.env.LEADS_WEBSITE_SENDERS ?? "info@gnsuk.com").split(",").map((s) => s.trim().toLowerCase()).filter((s) => /^[a-z0-9._+-]+@[a-z0-9.-]+$/.test(s));
+
 /** Where Calendly sends its booking emails. */
 export const calendlyMailboxes = (): string[] => [...new Set([...(process.env.LEADS_CALENDLY_MAILBOXES ?? "lg@gnsassociates.co.uk").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean), sharedMailbox()])];
 
@@ -223,7 +226,7 @@ async function graphGet(url: string, token: string): Promise<{ status: number; j
 
 /** The internet message id of the info@ email a lead was made from, if it was made from one. */
 async function originalMessageId(leadId: string): Promise<string | null> {
-  const rows = (await getDb().execute(sql`SELECT dedupe_key FROM leads WHERE id = ${leadId}::uuid AND source = 'email' AND dedupe_key LIKE 'mail:<%'`)) as unknown as Array<{ dedupe_key: string }>;
+  const rows = (await getDb().execute(sql`SELECT dedupe_key FROM leads WHERE id = ${leadId}::uuid AND source IN ('email', 'website') AND dedupe_key LIKE 'mail:<%'`)) as unknown as Array<{ dedupe_key: string }>;
   return rows[0]?.dedupe_key.slice(5) ?? null;
 }
 
@@ -304,7 +307,7 @@ export async function leadEmailHistory(leadEmail: string | null, opts: { fresh?:
     } catch { /* names are a nicety; the email still shows */ }
   });
 
-  let emails = mergeMailboxResults(found, domains);
+  let emails = mergeMailboxResults(found, domains, websiteSenders());
 
   // What the platform sent itself.
   try {

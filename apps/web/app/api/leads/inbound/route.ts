@@ -18,7 +18,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { parseLead } from "@/lib/lead-parse";
-import { insertLead } from "@/lib/lead-store";
+import { enquiryFromEmail, insertLead } from "@/lib/lead-store";
 import { logLeadEvent } from "@/lib/lead-history";
 import { checkLeadsSecret, leadsSecretConfigured } from "@/lib/leads-auth";
 import { FIRMS } from "@/lib/firms";
@@ -64,6 +64,8 @@ export async function POST(req: NextRequest) {
 
   try {
     const parsed = parseLead(body);
+    const had = await enquiryFromEmail(parsed);
+    if (had) return NextResponse.json({ ok: true, id: had, duplicate: true, filedAsSpam: false });
     const { id, created } = await insertLead(parsed, { source: "website", firmSlug, raw: body });
     if (created) {
       await logLeadEvent({
