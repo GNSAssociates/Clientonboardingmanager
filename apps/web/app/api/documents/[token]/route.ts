@@ -6,6 +6,7 @@ import {
   initDocumentSubmissions,
 } from "@gns/db";
 import { DOCUMENT_TYPES } from "@/lib/document-types";
+import { isDocHeld } from "@/lib/id-docs-mode";
 import { signLocalUrl } from "@/lib/doc-store";
 
 /**
@@ -51,7 +52,7 @@ export async function GET(
       )
     );
 
-    const uploadedIds = rows.filter((r) => r.status === "uploaded").map((r) => r.docType);
+    const uploadedIds = rows.filter((r) => isDocHeld(r.status)).map((r) => r.docType);
     const requiredIds = DOCUMENT_TYPES.filter((d) => d.required).map((d) => d.id);
     const missingRequired = requiredIds.filter((id) => !uploadedIds.includes(id));
 

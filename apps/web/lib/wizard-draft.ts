@@ -39,6 +39,8 @@ export interface WizardDraftState {
    *  collected, the outgoing firm is emailed, the authority letter is sent). */
   includeClearance?: boolean;
   clearanceMode?: 'client' | 'firm' | 'none';
+  /** Ask the client for ID documents, not ask, or we already have them. */
+  idDocsMode?: string;
   /** Outgoing accountant known up front, so the client only confirms it. */
   prevFirmName?: string;
   prevFirmEmail?: string;

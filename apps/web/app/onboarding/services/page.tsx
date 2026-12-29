@@ -1,4 +1,6 @@
 'use client';
+import { StatusPicker } from '@/components/status-picker';
+import { ID_DOCS_OPTIONS, isIdDocsMode, type IdDocsMode } from '@/lib/id-docs-mode';
 import { showNotice } from '@/lib/notice';
 import { useState, Suspense, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -420,6 +422,7 @@ function ServicesPageInner() {
   // deliberately turns it on and (optionally) adds a note.
   const [includeDdClause, setIncludeDdClause] = useState(false);
   const [ddClauseNote, setDdClauseNote] = useState('');
+  const [idDocsMode, setIdDocsMode] = useState<IdDocsMode>('ask');
 
   // Software subscription items
   const [softwareItems, setSoftwareItems] = useState<SoftwareItem[]>([{ name: 'QuickBooks', price: 25 }]);
@@ -601,6 +604,7 @@ function ServicesPageInner() {
         if (d.clearanceSentAt) { setClearanceSentAt(d.clearanceSentAt as string); setIncludeClearance(false); setClearanceMode('firm'); }
         if (d.includeDdClause !== undefined) setIncludeDdClause(d.includeDdClause as boolean);
         if (typeof d.ddClauseNote === 'string') setDdClauseNote(d.ddClauseNote);
+        if (isIdDocsMode(d.idDocsMode)) setIdDocsMode(d.idDocsMode);
         if (d.softwareItems?.length) setSoftwareItems(d.softwareItems as SoftwareItem[]);
         if (d.clientType) setClientType(d.clientType as string);
         if (d.clientName) setClientName(d.clientName);
@@ -659,6 +663,7 @@ function ServicesPageInner() {
         prevFirmEmail: prefillPrevEmail,
         includeDdClause,
         ddClauseNote,
+        idDocsMode,
         softwareItems,
         clientType,
         clientName,
@@ -679,7 +684,7 @@ function ServicesPageInner() {
     }, 1200);
     return () => { if (saveTimer.current) clearTimeout(saveTimer.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, selectedOneoff, prices, customFees, scopeRows, companyNumber, directorEmail, firmSlug, draftToken, frequencies, paymentMethod, includeInLetter, includeAnnexA, includeClearance, includeDdClause, ddClauseNote, softwareItems, clientType, clientName, businessAddress, oneoffScopes, utr, include648, taxes648, specialTerms, workDescription, adviceMode, adviceSummary, clearanceMode, prefillPrevFirm, prefillPrevEmail]);
+  }, [selected, selectedOneoff, prices, customFees, scopeRows, companyNumber, directorEmail, firmSlug, draftToken, frequencies, paymentMethod, includeInLetter, includeAnnexA, includeClearance, includeDdClause, ddClauseNote, softwareItems, clientType, clientName, businessAddress, oneoffScopes, utr, include648, taxes648, specialTerms, workDescription, adviceMode, adviceSummary, clearanceMode, prefillPrevFirm, prefillPrevEmail, idDocsMode]);
 
   /* Clearance has to attach to a saved record. The wizard autosaves a draft,
      but on a debounce — so a user who fills the company in and immediately asks
@@ -878,6 +883,7 @@ function ServicesPageInner() {
       prevFirmEmail: prefillPrevEmail,
       includeDdClause,
       ddClauseNote,
+      idDocsMode,
       softwareItems,
       clientType,
       clientName,
@@ -913,6 +919,7 @@ function ServicesPageInner() {
     if (prefillPrevEmail.trim()) q.set('prevFirmEmail', prefillPrevEmail.trim());
     q.set('includeDdClause', includeDdClause ? '1' : '0');
     if (includeDdClause && ddClauseNote.trim()) q.set('ddClauseNote', ddClauseNote.trim());
+    q.set('idDocsMode', idDocsMode);
     q.set('frequencies', JSON.stringify(frequencies));
     q.set('softwareItems', JSON.stringify(softwareItems));
     q.set('includeInLetter', JSON.stringify(includeInLetter));
@@ -1101,6 +1108,16 @@ function ServicesPageInner() {
                   </p>
                 </div>
               )}
+            </div>
+          )}
+          {/* Set on the client's page once the letter has gone out. */}
+          {!editMode && (
+            <div>
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <p className="text-sm font-semibold text-gray-700">ID Documents</p>
+                <StatusPicker value={idDocsMode} options={ID_DOCS_OPTIONS} onPick={setIdDocsMode} compact={false} ariaLabel="ID documents" />
+              </div>
+              <p className="text-xs text-gray-500 mt-1">{ID_DOCS_OPTIONS.find((o) => o.value === idDocsMode)?.hint}</p>
             </div>
           )}
           <div className="flex items-center justify-between">

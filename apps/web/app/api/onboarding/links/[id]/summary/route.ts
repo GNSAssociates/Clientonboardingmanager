@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, getOnboardingLinkByToken, getDocumentSubmissions } from "@gns/db";
 import { getSession } from "@/lib/auth/session";
 import { getFirm } from "@/lib/firms";
+import { isDocHeld } from "@/lib/id-docs-mode";
 import { DOCUMENT_TYPES, REQUIRED_DOC_IDS } from "@/lib/document-types";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +57,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     .transaction((tx) => getDocumentSubmissions(tx, params.id))
     .catch(() => [] as Array<{ docType: string; status: string }>);
   const receivedRequired = REQUIRED_DOC_IDS.filter((id) =>
-    submissions.some((r) => r.docType === id && r.status === "uploaded"),
+    submissions.some((r) => r.docType === id && isDocHeld(r.status)),
   ).length;
 
   const services = ((link.services ?? []) as SummaryService[]) ?? [];

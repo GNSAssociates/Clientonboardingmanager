@@ -13,6 +13,7 @@
  *   3. gocardless-retry/route.ts — when staff manually re-run a failed
  *      mandate setup and it now succeeds.
  */
+import { readIdDocsMode } from "@/lib/id-docs-mode";
 import {
   getDb,
   insertClearanceRequest,
@@ -137,12 +138,15 @@ export interface PostAcceptanceResult {
 export async function runPostAcceptanceEffects(ctx: PostAcceptanceContext): Promise<PostAcceptanceResult> {
   const {
     link, token, mode, firm, meta, appUrl, today, now,
-    signatureName, signatureImage, contactPrefs, directorDocs, companyDocs,
+    signatureName, signatureImage, contactPrefs, companyDocs,
     prevFirmName, prevEmail, prevPhone, prevFirmAddress, noPrevAccountant,
     includeClearance, clearanceAlreadySent,
     ipAddress, userAgent, documentSha256, ddSummary, signedHtml,
   } = ctx;
   const db = getDb();
+  // Only a client we chose to ask is tracked, emailed, or has ID requested from their old accountant.
+  const askIdDocs = readIdDocsMode(link.letterMeta) === "ask";
+  const directorDocs = askIdDocs ? ctx.directorDocs : [];
 
   /* The single gate for the whole professional-clearance chain: the clearance
      request record, the letter + authority PDFs, and the email to the outgoing
@@ -424,13 +428,13 @@ export async function runPostAcceptanceEffects(ctx: PostAcceptanceContext): Prom
         });
       }
       const r = await sendTemplatedMail({
-        key: "client_welcome",
+        key: askIdDocs ? "client_welcome" : "client_welcome_no_docs",
         firm,
         token,
         to: link.clientEmail,
         toName: link.directorName || undefined,
         replyTo: firm.email,
-        actionUrl: docUploadUrl,
+        actionUrl: askIdDocs ? docUploadUrl : undefined,
         attachments: welcomeAttachments.length ? welcomeAttachments : undefined,
         vars: {
           companyName: link.companyName ?? "",

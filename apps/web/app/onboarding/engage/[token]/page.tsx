@@ -44,6 +44,7 @@ interface OnboardingLinkData {
     sendMode?: string;
     paymentMethod?: string;
     includeClearance?: boolean;
+    askIdDocs?: boolean;
     include648?: boolean;
     specialTerms?: string | null;
     workDescription?: string | null;
@@ -534,6 +535,7 @@ export default function EngagementPage() {
      handover by email themselves. The client is then never asked for their
      previous accountant. Absent = included, so existing letters are unchanged. */
   const includeClearance = link.letterMeta?.includeClearance !== false;
+  const askIdDocs = mode !== 'proposal_only' && link.letterMeta?.askIdDocs !== false;
   /* HMRC form 64-8, appended to this contract and covered by this signature.
      Opt-in: a letter issued before this existed reports false and shows
      nothing, so nothing changes for anyone mid-flow. */
@@ -768,7 +770,7 @@ export default function EngagementPage() {
           prevPhone: (noPrevAccountant || mode === 'proposal_only') ? null : prevPhone,
           prevAddress: (noPrevAccountant || mode === 'proposal_only') ? null : prevAddress.trim(),
           noPrevAccountant: mode === 'proposal_only' ? true : noPrevAccountant,
-          directorDocs: mode === 'proposal_only' ? [] : DIRECTOR_DOCS.map((d) => ({ id: d.id, label: d.label, status: docStatus[d.id] || 'later' })),
+          directorDocs: !askIdDocs ? [] : DIRECTOR_DOCS.map((d) => ({ id: d.id, label: d.label, status: docStatus[d.id] || 'later' })),
           signatureName: signatureName.trim(),
           // Drawn or uploaded ink, when they chose that instead of typing.
           signatureImage: signatureImage || null,
@@ -848,7 +850,7 @@ export default function EngagementPage() {
   }
 
   if (submitted) {
-    const anyReady = DIRECTOR_DOCS.some((d) => (docStatus[d.id] || 'later') === 'ready');
+    const anyReady = askIdDocs && DIRECTOR_DOCS.some((d) => (docStatus[d.id] || 'later') === 'ready');
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-100 px-4 py-10">
         <div className="max-w-xl w-full bg-white rounded-2xl p-6 sm:p-10 shadow-lg text-center">
@@ -1180,8 +1182,8 @@ export default function EngagementPage() {
 
             {mode !== 'proposal_only' && (<>
 
-            {/* Director ID documents */}
-            <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+            {/* Director ID documents, unless we already have them or chose not to ask */}
+            {askIdDocs && <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
               <button type="button" onClick={() => setDocsExpanded(!docsExpanded)}
                 className="w-full flex items-center justify-between p-6 text-left hover:bg-gray-50 transition-colors">
                 <div className="flex items-center gap-3">
@@ -1228,7 +1230,7 @@ export default function EngagementPage() {
                   </div>
                 </div>
               )}
-            </div>
+            </div>}
 
             {/* Direct Debit — set up securely on GoCardless's hosted page.
                 We never see or store bank details; the signature is gated on

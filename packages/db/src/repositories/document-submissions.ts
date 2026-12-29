@@ -136,6 +136,33 @@ export async function upsertDocumentSubmission(
   return inserted!;
 }
 
+/**
+ * Record that we hold a document that did not come through the upload page, or
+ * take that back. Returns false when there is nothing to change: a file the
+ * client uploaded is never touched.
+ */
+export async function setDocumentReceived(
+  tx: Tx,
+  onboardingToken: string,
+  docType: string,
+  docLabel: string,
+  received: boolean,
+): Promise<boolean> {
+  await ensureDocumentSubmissionsTable(tx);
+  const where = and(eq(documentSubmissions.onboardingToken, onboardingToken), eq(documentSubmissions.docType, docType));
+  const [row] = await tx.select().from(documentSubmissions).where(where);
+  if (!row) {
+    if (!received) return false;
+    await tx.insert(documentSubmissions).values({ onboardingToken, docType, docLabel, status: "received", uploadedAt: new Date() });
+    return true;
+  }
+  if (row.status === "uploaded" || (row.status === "received") === received) return false;
+  await tx.update(documentSubmissions)
+    .set({ status: received ? "received" : "pending", uploadedAt: received ? new Date() : null, updatedAt: new Date() })
+    .where(where);
+  return true;
+}
+
 export async function removeDocumentSubmission(
   tx: Tx,
   onboardingToken: string,
@@ -148,13 +175,15 @@ export async function removeDocumentSubmission(
       and(
         eq(documentSubmissions.onboardingToken, onboardingToken),
         eq(documentSubmissions.docType, docType),
+        // The upload page can undo an upload, never what staff recorded.
+        eq(documentSubmissions.status, "uploaded"),
       ),
     );
 }
 
 export async function getDocumentCompletionStatus(tx: Tx, onboardingToken: string, requiredDocIds: string[]) {
   const rows = await getDocumentSubmissions(tx, onboardingToken);
-  const uploadedIds = rows.filter((r) => r.status === "uploaded").map((r) => r.docType);
+  const uploadedIds = rows.filter((r) => r.status === "uploaded" || r.status === "received").map((r) => r.docType);
   const missingRequired = requiredDocIds.filter((id) => !uploadedIds.includes(id));
   return {
     total: requiredDocIds.length,

@@ -7,7 +7,7 @@ export const documentSubmissions = pgTable(
     onboardingToken: text("onboarding_token").notNull(),
     docType: text("doc_type").notNull(),
     docLabel: text("doc_label").notNull(),
-    status: text("status").notNull().default("pending"), // pending | uploaded | rejected
+    status: text("status").notNull().default("pending"), // pending | uploaded | received (staff hold it another way) | rejected
     fileName: text("file_name"),
     fileUrl: text("file_url"),
     fileSizeBytes: integer("file_size_bytes"),

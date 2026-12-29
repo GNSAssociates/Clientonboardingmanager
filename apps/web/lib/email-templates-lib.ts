@@ -107,6 +107,17 @@ export const EMAIL_TEMPLATES: TemplateDef[] = [
        <p>To complete your onboarding, please upload your identity documents using the button below. A member of our team will be in touch within 2 business days.</p>`,
   },
   {
+    key: 'client_welcome_no_docs',
+    name: 'Welcome (signed), no ID needed — to client',
+    audience: 'Client',
+    description: 'Sent after they sign when we already have their ID, or chose not to ask for it.',
+    defaultSubject: 'Engagement Signed — Welcome to {firmLegalName}',
+    defaultBody:
+      `<p>Dear {directorName},</p>
+       <p>Thank you for signing your engagement letter — welcome to {firmLegalName}. A copy of your signed contract is stored securely on your file and available to download here: <a href="{signedContractUrl}">View / download your signed contract (with signature certificate)</a>.</p>
+       <p>A member of our team will be in touch within 2 business days.</p>`,
+  },
+  {
     key: 'client_disengagement',
     name: 'Disengagement — to client',
     audience: 'Client',

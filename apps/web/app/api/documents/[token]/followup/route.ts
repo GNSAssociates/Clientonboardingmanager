@@ -8,6 +8,7 @@ import {
 } from "@gns/db";
 import { getFirm } from "@/lib/firms";
 import { sendMail } from "@/lib/mailer";
+import { isDocHeld, readIdDocsMode } from "@/lib/id-docs-mode";
 import { DOCUMENT_TYPES, REQUIRED_DOC_IDS, getMissingRequiredDocs } from "@/lib/document-types";
 
 export async function POST(
@@ -22,17 +23,21 @@ export async function POST(
     const link = await db.transaction((tx) => getOnboardingLinkByToken(tx, params.token));
     if (!link) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
+    if (readIdDocsMode(link.letterMeta, link.acceptanceData) !== "ask") {
+      return NextResponse.json({ error: "This client is set not to be asked for ID. Choose \"Ask the client\" under Director ID Documents first." }, { status: 409 });
+    }
+
     const completion = await db.transaction((tx) =>
       getDocumentCompletionStatus(tx, params.token, REQUIRED_DOC_IDS)
     );
 
     if (completion.isComplete) {
-      return NextResponse.json({ error: "All required documents already uploaded" }, { status: 409 });
+      return NextResponse.json({ error: "All required documents already received" }, { status: 409 });
     }
 
     const firm = getFirm(link.firmSlug || "gns");
     const missing = getMissingRequiredDocs(
-      completion.rows.filter((r) => r.status === "uploaded").map((r) => r.docType)
+      completion.rows.filter((r) => isDocHeld(r.status)).map((r) => r.docType)
     );
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";

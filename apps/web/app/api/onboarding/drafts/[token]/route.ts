@@ -64,6 +64,7 @@ export async function GET(
       taxes648: draft.taxes648,
       includeDdClause: draft.includeDdClause,
       ddClauseNote: draft.ddClauseNote,
+      idDocsMode: draft.idDocsMode,
       clientName: draft.clientName ?? null,
       businessAddress: draft.businessAddress ?? null,
       oneoffScopes: draft.oneoffScopes ?? {},

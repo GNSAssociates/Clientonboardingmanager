@@ -10,6 +10,8 @@ import { loadEngagementLetterOverrides } from "@/lib/template-overrides.server";
 import { archiveToClientFolder } from "@/lib/storage";
 import { FIRMS_WITH_648, read648Taxes, type Form648Taxes } from "@/lib/form-648-shared";
 import { currentDataTerms } from "@/lib/data-transfer";
+import { isIdDocsMode, type IdDocsMode } from "@/lib/id-docs-mode";
+import { setIdDocs } from "@/lib/id-docs";
 import type { DataTerms } from "@/lib/letter-clauses";
 
 export interface IssueInput {
@@ -33,6 +35,8 @@ export interface IssueInput {
   clientAddressStructured?: { line1?: string; line2?: string; city?: string; region?: string; postcode?: string; country?: string };
   /** An existing client signing an updated letter: they get the "updated letter" email, not the "new appointment" one. */
   renewal?: boolean;
+  /** Ask the client for ID, not ask, or we already have it. Left out = ask. */
+  idDocsMode?: string;
 }
 
 /**
@@ -40,7 +44,7 @@ export interface IssueInput {
  * used by the new-client wizard and by the Engagement Hub's batches, so both
  * send exactly the same letter. The caller checks who is asking.
  */
-export async function issueEngagement(input: IssueInput): Promise<{ status: number; body: Record<string, unknown> }> {
+export async function issueEngagement(input: IssueInput, by = "Staff"): Promise<{ status: number; body: Record<string, unknown> }> {
   const {
     firmSlug,
     entityId,
@@ -73,6 +77,7 @@ export async function issueEngagement(input: IssueInput): Promise<{ status: numb
     prevFirmName,     // outgoing accountant, when staff already know it
     prevFirmEmail,
     renewal,
+    idDocsMode,
     softwareItems,   // the individual packages behind the software line
     includeDdClause, // bool — opt-in Direct Debit clause in the letter
     ddClauseNote,    // optional note printed in that clause
@@ -139,11 +144,12 @@ export async function issueEngagement(input: IssueInput): Promise<{ status: numb
     clientName?: string; utr?: string; oneoffScopes?: Record<string, string>;
     softwareItems?: Array<{ name: string; price: number }>;
     scheduledSendAt?: string; emailPending?: boolean;
-    dataTerms: DataTerms; renewal?: true;
+    dataTerms: DataTerms; renewal?: true; idDocsMode: IdDocsMode;
   } = {
     // The Nepal and complaints wording as it stands today, kept with this letter.
     dataTerms: await currentDataTerms(firm.slug),
     ...(renewal ? { renewal: true as const } : {}),
+    idDocsMode: isIdDocsMode(idDocsMode) ? idDocsMode : "ask",
     sendMode: mode,
     regBody: letterRegBody,
     partnerName: partnerName || firm.partnerName,
@@ -250,6 +256,11 @@ export async function issueEngagement(input: IssueInput): Promise<{ status: numb
   const link = promoteDraft
     ? (await db.transaction((tx) => updateOnboardingLink(tx, existingDraft!.id, linkValues)))!
     : await db.transaction((tx) => createOnboardingLink(tx, linkValues));
+
+  if (letterMeta.idDocsMode === "received") {
+    const r = await setIdDocs(token, { mode: "received" }, by).catch((e) => ({ ok: false, error: String(e) }));
+    if (!r.ok) console.error("ID documents were not marked as received (set it on the client page):", r.error);
+  }
 
   // Archive the SENT letter to OneDrive (folder = client name) as a proper PDF
   // — non-fatal, no-op until storage is configured. Proposal-only saves as a

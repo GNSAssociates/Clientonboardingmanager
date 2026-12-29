@@ -60,6 +60,8 @@ export async function GET(req: NextRequest) {
       AND COALESCE(ds.request_state, 'requested') = 'requested'
       AND ol.status = 'accepted'
       AND (ol.acceptance_data->>'stopClientChase') IS DISTINCT FROM 'true'
+      -- Staff chose not to ask, or already hold them (lib/id-docs-mode.ts).
+      AND COALESCE(ol.letter_meta->>'idDocsMode', 'ask') = 'ask'
     GROUP BY ds.onboarding_token, ol.client_email, ol.director_name, ol.company_name, ol.firm_slug, ol.accepted_at
   `) as unknown as Array<{
     token: string;

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
+import { getSession } from "@/lib/auth/session";
 import { issueEngagement } from "@/lib/issue-engagement";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export async function POST(req: NextRequest) {
   if (refused) return refused;
 
   try {
-    const r = await issueEngagement(await req.json());
+    const r = await issueEngagement(await req.json(), getSession()?.displayName || "Staff");
     return NextResponse.json(r.body, { status: r.status });
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);

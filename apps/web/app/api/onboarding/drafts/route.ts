@@ -58,6 +58,7 @@ export async function POST(req: NextRequest) {
       taxes648,
       includeDdClause,
       ddClauseNote,
+      idDocsMode,
     } = body as {
       token?: string;
       firmSlug?: string;
@@ -98,6 +99,7 @@ export async function POST(req: NextRequest) {
       taxes648?: Record<string, boolean>;
       includeDdClause?: boolean;
       ddClauseNote?: string;
+      idDocsMode?: string;
     };
 
     if (!firmSlug) {
@@ -138,7 +140,7 @@ export async function POST(req: NextRequest) {
             frequencies, chFees, paymentMethod, includeInLetter, includeAnnexA, includeClearance,
             clearanceMode, prevFirmName, prevFirmEmail, softwareItems, clientType, clientName,
             businessAddress, oneoffScopes, utr, specialTerms, workDescription, adviceMode,
-            adviceSummary, include648, taxes648, includeDdClause, ddClauseNote,
+            adviceSummary, include648, taxes648, includeDdClause, ddClauseNote, idDocsMode,
             savedAt: now.toISOString(),
           }),
           ch: ch ?? (sameCompany ? meta.ch : null) ?? null,

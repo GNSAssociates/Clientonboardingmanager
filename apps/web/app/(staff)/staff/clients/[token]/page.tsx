@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import KycPanel from './_kyc';
+import { StatusPicker } from '@/components/status-picker';
+import { ID_DOCS_OPTIONS, type IdDocsMode } from '@/lib/id-docs-mode';
 import {
   RefreshCw, ChevronLeft, Eye, Download, FileSignature, FileJson, Banknote,
   CheckCircle2, XCircle, AlertTriangle, RotateCw, FilePlus2, UserSearch, FileText, Cloud, Mail,
@@ -20,6 +22,7 @@ const TEMPLATE_LABELS: Record<string, string> = {
   client_proposal: 'Proposal',
   client_details_request: 'Previous accountant details request',
   client_welcome: 'Welcome (signed)',
+  client_welcome_no_docs: 'Welcome (signed)',
   prev_clearance_request: 'Professional clearance request',
   prev_clearance_chase: 'Clearance follow-up',
   client_doc_reminder: 'ID document reminder',
@@ -56,14 +59,14 @@ interface Details {
   uploadedDocs?: {
     required: number;
     receivedRequired: number;
-    items: Array<{ id: string; label: string; required: boolean; received: boolean; fileName: string | null; uploadedAt: string | null }>;
+    items: Array<{ id: string; label: string; required: boolean; received: boolean; receivedBy?: string | null; fileName: string | null; uploadedAt: string | null }>;
   };
   directDebit: {
     accountName: string | null; accountNumber: string | null; sortCode: string | null; bankAddress: string | null;
     gocardless: { configured?: boolean; success?: boolean; ddConfirmed?: boolean; mandateId?: string; error?: string } | null;
   } | null;
   documents: { director: Array<{ label: string; status: string }>; company: Array<{ label: string; status: string }> };
-  stopClientChase?: boolean;
+  idDocsMode?: IdDocsMode;
   audit: { ipAddress?: string; documentSha256?: string } | null;
 }
 
@@ -664,10 +667,12 @@ function ClearanceRequestForm({ token, details, onSent }: { token: string; detai
 function ClientLinksPanel({
   token,
   signed,
+  askIdDocs,
   onSent,
 }: {
   token: string;
   signed: boolean;
+  askIdDocs: boolean;
   onSent: () => void;
 }) {
   const [copied, setCopied] = useState<string>('');
@@ -773,8 +778,8 @@ function ClientLinksPanel({
         <button
           type="button"
           onClick={chaseDocs}
-          disabled={busy !== ''}
-          title="Email the director about their outstanding ID documents"
+          disabled={busy !== '' || !askIdDocs}
+          title={askIdDocs ? 'Email the director about their outstanding ID documents' : 'This client is not being asked for ID. Change it under Director ID Documents.'}
           className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-amber-300 text-amber-700 hover:border-amber-500 hover:bg-amber-50 disabled:opacity-50"
         >
           <IdCard size={13} /> {busy === 'docs' ? 'Sending…' : 'Chase director — ID documents'}
@@ -801,7 +806,8 @@ export default function ClientDetailPage() {
   const [d, setD] = useState<Details | null>(null);
   const [loading, setLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
-  const [savingChase, setSavingChase] = useState(false);
+  const [savingIdDocs, setSavingIdDocs] = useState(false);
+  const [idDocsError, setIdDocsError] = useState('');
   const [msg, setMsg] = useState('');
   const [emailLog, setEmailLog] = useState<EmailLogRow[] | null>(null);
 
@@ -817,15 +823,17 @@ export default function ClientDetailPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  const toggleClientChase = async () => {
-    setSavingChase(true);
+  /** Ask, don't ask, or record that we already hold the ID documents. Never sends an email itself. */
+  const saveIdDocs = async (change: { mode: IdDocsMode } | { docType: string; received: boolean }) => {
+    setSavingIdDocs(true); setIdDocsError('');
     try {
-      const res = await fetch(`/api/onboarding/links/${token}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stopClientChase: !d?.stopClientChase }),
+      const res = await fetch(`/api/onboarding/links/${token}/id-docs`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change),
       });
-      if (res.ok) load();
-    } finally { setSavingChase(false); }
+      if (!res.ok) setIdDocsError((await res.json().catch(() => ({}))).error || 'Could not save that. Please try again.');
+      else load();
+    } catch { setIdDocsError('Could not save that. Please try again.'); }
+    finally { setSavingIdDocs(false); }
   };
 
   const retryGc = async () => {
@@ -1054,7 +1062,7 @@ export default function ClientDetailPage() {
       </div>
 
       {/* Client links + follow-up actions */}
-      <ClientLinksPanel token={token} signed={signed} onSent={load} />
+      <ClientLinksPanel token={token} signed={signed} askIdDocs={(d.idDocsMode ?? 'ask') === 'ask'} onSent={load} />
 
       {/* AI ID verification (KYC) */}
       <KycPanel token={token} expectedName={d?.director?.name} />
@@ -1285,7 +1293,17 @@ export default function ClientDetailPage() {
 
         {/* Director documents */}
         <div className="gns-reveal gns-press bg-white border border-gray-200 rounded-2xl p-6 transition-shadow hover:shadow-lg">
-          <h2 className="font-semibold text-gray-900 mb-4">Director ID Documents</h2>
+          <h2 className="font-semibold text-gray-900 mb-3">Director ID Documents</h2>
+          {!(d.uploadedDocs && d.idDocsMode !== 'received' && d.uploadedDocs.receivedRequired >= d.uploadedDocs.required) && (
+            <div className="mb-4">
+              <StatusPicker value={d.idDocsMode ?? 'ask'} options={ID_DOCS_OPTIONS} busy={savingIdDocs} compact={false}
+                ariaLabel="ID documents" onPick={(mode) => saveIdDocs({ mode })} />
+              <p className="text-xs text-gray-500 mt-1.5">
+                {ID_DOCS_OPTIONS.find((o) => o.value === (d.idDocsMode ?? 'ask'))?.hint}
+              </p>
+            </div>
+          )}
+          {idDocsError && <p className="text-xs text-red-600 mb-3">{idDocsError}</p>}
           {/* What was REQUESTED vs what has actually ARRIVED. The list used to show
               only the client's intention at signing ("I'll send it later"), which
               never changed even after they uploaded, so staff could not tell what
@@ -1308,26 +1326,24 @@ export default function ClientDetailPage() {
                     {doc.label}
                     {doc.required && <span className="text-[10px] text-gray-400 ml-1">required</span>}
                   </span>
-                  <span className={`px-2 py-0.5 rounded-full text-xs font-semibold flex-shrink-0 ${
+                  <span className="flex items-center gap-2 flex-shrink-0">
+                  {doc.required && (doc.receivedBy || !doc.received) && (
+                    <button type="button" disabled={savingIdDocs} onClick={() => saveIdDocs({ docType: doc.id, received: !doc.received })}
+                      className="text-xs text-blue-600 hover:underline disabled:opacity-50">
+                      {doc.received ? 'Undo' : 'Mark received'}
+                    </button>
+                  )}
+                  <span title={doc.receivedBy ? `Recorded by ${doc.receivedBy}` : undefined} className={`px-2 py-0.5 rounded-full text-xs font-semibold flex-shrink-0 ${
                     doc.received ? 'bg-green-100 text-green-700' : doc.required ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-500'
                   }`}>
                     {doc.received ? 'Received' : doc.required ? 'Outstanding' : 'Optional'}
+                  </span>
                   </span>
                 </div>
               ))}
               <a href={`/onboarding/documents/${token}`} target="_blank" rel="noreferrer" className="inline-block mt-2 text-xs text-blue-600 hover:underline">
                 Open upload portal →
               </a>
-              <div className="mt-3 pt-3 border-t border-gray-100">
-                <button onClick={toggleClientChase} disabled={savingChase}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border ${
-                    d.stopClientChase ? 'border-amber-300 text-amber-700 bg-amber-50' : 'border-gray-300 text-gray-600 hover:border-gray-500'
-                  }`}>
-                  {savingChase ? <RefreshCw size={12} className="animate-spin" /> : null}
-                  {d.stopClientChase ? 'Resume document reminders' : 'Stop chasing client for documents'}
-                </button>
-                {d.stopClientChase && <p className="text-xs text-amber-700 mt-2">⏸ 2-day document reminders paused for this client.</p>}
-              </div>
             </div>
           ) : (
             <p className="text-sm text-gray-500">

@@ -1,6 +1,7 @@
 import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getOnboardingLinkByToken, getDocumentSubmissions, listClearanceRequestsByLinkToken } from "@gns/db";
+import { isDocHeld, readIdDocsLog, readIdDocsMode } from "@/lib/id-docs-mode";
 import { DOCUMENT_TYPES, REQUIRED_DOC_IDS } from "@/lib/document-types";
 import { getSession } from "@/lib/auth/session";
 import { engagementEditState } from "@/lib/engagement-edit-gate";
@@ -134,7 +135,7 @@ export async function GET(
     uploadedDocs: {
       required: REQUIRED_DOC_IDS.length,
       receivedRequired: REQUIRED_DOC_IDS.filter((id) =>
-        submissions.some((r) => r.docType === id && r.status === "uploaded"),
+        submissions.some((r) => r.docType === id && isDocHeld(r.status)),
       ).length,
       items: DOCUMENT_TYPES.map((dt) => {
         const row = submissions.find((r) => r.docType === dt.id);
@@ -142,13 +143,15 @@ export async function GET(
           id: dt.id,
           label: dt.label,
           required: dt.required,
-          received: row?.status === "uploaded",
+          received: isDocHeld(row?.status),
+          // Set when staff recorded it rather than the client uploading it.
+          receivedBy: row?.status === "received" ? readIdDocsLog(lm)[dt.id]?.by ?? "Staff" : null,
           fileName: row?.fileName ?? null,
           uploadedAt: row?.uploadedAt ?? null,
         };
       }),
     },
-    stopClientChase: acc.stopClientChase === true,
+    idDocsMode: readIdDocsMode(lm, acc),
     audit: acc.audit ?? null,
   };
 

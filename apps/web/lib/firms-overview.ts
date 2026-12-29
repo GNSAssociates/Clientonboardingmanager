@@ -146,7 +146,9 @@ export async function loadOverview(): Promise<{ clients: OverviewClient[]; lastS
                  sent_at, received_at, prev_firm_name
           FROM professional_clearance_requests ORDER BY created_at`),
     q(sql`SELECT onboarding_token AS token, count(*)::int AS n FROM document_submissions
-          WHERE status NOT IN ('received','verified','approved','uploaded','na') GROUP BY 1`),
+          WHERE status NOT IN ('received','verified','approved','uploaded','na')
+            AND onboarding_token NOT IN (SELECT token FROM onboarding_links WHERE letter_meta->>'idDocsMode' IN ('none','received'))
+          GROUP BY 1`),
     q(sql`SELECT link_token AS token, label, category, status::text AS status FROM checklist_items
           WHERE deleted_at IS NULL AND status::text = 'pending' AND link_token IS NOT NULL`),
     q(sql`SELECT crm_id, owner, vat_month, annual_fee FROM client_portfolio`),

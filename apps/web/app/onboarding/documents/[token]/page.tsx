@@ -11,7 +11,7 @@ import {
 import type { DocType } from '@/lib/document-types';
 
 interface DocStatus extends DocType {
-  status: 'pending' | 'uploaded' | 'rejected';
+  status: 'pending' | 'uploaded' | 'received' | 'rejected';
   fileName: string | null;
   fileUrl: string | null;
   fileSizeBytes: number | null;
@@ -92,7 +92,7 @@ function UploadCard({
     }
   };
 
-  const isUploaded = doc.status === 'uploaded';
+  const isUploaded = doc.status === 'uploaded' || doc.status === 'received';
   const isRequired = doc.required;
 
   return (
@@ -132,7 +132,7 @@ function UploadCard({
               )}
               {isUploaded && (
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-xs font-medium text-green-700 bg-green-50 rounded-full border border-green-100">
-                  <CheckCircle2 size={11} aria-hidden="true" /> Uploaded
+                  <CheckCircle2 size={11} aria-hidden="true" /> {doc.status === 'received' ? 'Already received' : 'Uploaded'}
                 </span>
               )}
             </div>
@@ -159,6 +159,8 @@ function UploadCard({
                   <X size={15} className="text-red-500" aria-hidden="true" />
                 </button>
               </div>
+            ) : isUploaded ? (
+              <p className="mt-1 text-xs text-green-700">We already have this. You do not need to send it again.</p>
             ) : (
               <div
                 role="button"

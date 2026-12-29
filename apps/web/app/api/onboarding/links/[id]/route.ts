@@ -5,6 +5,7 @@ import { getDb, getOnboardingLinkByToken, updateOnboardingLink } from "@gns/db";
 import { moveClientFolderToStage } from "@/lib/onedrive";
 import { getSession } from "@/lib/auth/session";
 import { getFirm } from "@/lib/firms";
+import { readIdDocsMode } from "@/lib/id-docs-mode";
 import { tidyName } from "@/lib/format";
 import { buildLetterHtml, type LetterService, type CustomFee, type ScopeRow, type ChDetails } from "@/lib/letter-html";
 import { readDataTerms } from "@/lib/letter-clauses";
@@ -332,6 +333,8 @@ export async function GET(
         // Defaults to true so every letter issued before this flag existed
         // keeps asking, exactly as it does today.
         includeClearance: (link.letterMeta as Record<string, unknown> | null)?.includeClearance !== false,
+        // Whether the signing page asks for ID documents.
+        askIdDocs: readIdDocsMode(link.letterMeta) === "ask",
         // Only whether terms exist and what they say — the client is about to
         // sign them, so this is their own contract text, not internal data.
         specialTerms: ((link.letterMeta as Record<string, unknown> | null)?.specialTerms as string) ?? null,
