@@ -1,3 +1,4 @@
+import { readClearanceMode, type ClearanceMode } from "@/lib/clearance-mode";
 import "server-only";
 import { getDb, createOnboardingLink, getOnboardingLinkByToken, updateOnboardingLink } from "@gns/db";
 import { tidyName } from "@/lib/format";
@@ -134,7 +135,7 @@ export async function issueEngagement(input: IssueInput, by = "Staff"): Promise<
     customFees: CustomFee[]; scopeRows: ScopeRow[] | null;
     clientAddress: string; ch: ChDetails | null;
     clientAddressStructured?: { line1?: string; line2?: string; city?: string; region?: string; postcode?: string; country?: string };
-    paymentMethod: string; includeAnnexA: boolean; includeClearance: boolean; clientType: string;
+    paymentMethod: string; includeAnnexA: boolean; includeClearance: boolean; clearanceMode: ClearanceMode; clientType: string;
     include648: boolean; taxes648?: Form648Taxes;
     specialTerms?: string;
     workDescription?: string;
@@ -180,6 +181,10 @@ export async function issueEngagement(input: IssueInput, by = "Staff"): Promise<
     // Default ON: excluding clearance is the deliberate exception, so an older
     // caller that never sends this field keeps the existing behaviour.
     includeClearance: includeClearance !== false,
+    clearanceMode: readClearanceMode(
+      { ...((existingDraft?.letterMeta as { wizardDraft?: object } | null)?.wizardDraft ?? {}), includeClearance: includeClearance !== false },
+      Boolean(prevFirmName?.trim() || existingDraft?.prevAccountantEmail),
+    ),
     includeDdClause: includeDdClause === true,
     ddClauseNote: (ddClauseNote ?? '').toString().trim(),
     clientType: clientType || "limited",

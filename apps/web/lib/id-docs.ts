@@ -21,9 +21,17 @@ export async function setIdDocs(
   const db = getDb();
   const done = await db.transaction(async (tx) => {
     const row = ((await tx.execute(sql`
-      SELECT letter_meta, acceptance_data, company_name FROM onboarding_links WHERE token = ${token} FOR UPDATE
-    `)) as unknown as Array<{ letter_meta: Record<string, unknown> | null; acceptance_data: Record<string, unknown> | null; company_name: string | null }>)[0];
+      SELECT status, letter_meta, acceptance_data, company_name FROM onboarding_links WHERE token = ${token} FOR UPDATE
+    `)) as unknown as Array<{ status: string; letter_meta: Record<string, unknown> | null; acceptance_data: Record<string, unknown> | null; company_name: string | null }>)[0];
     if (!row) return { error: "Not found" };
+
+    if (row.status === "draft") {
+      if (!("mode" in change)) return { error: "Send the letter first, then mark single documents." };
+      const m = row.letter_meta ?? {};
+      const next = { ...m, wizardDraft: { ...((m.wizardDraft ?? {}) as Record<string, unknown>), idDocsMode: change.mode } };
+      await tx.execute(sql`UPDATE onboarding_links SET letter_meta = ${JSON.stringify(next)}::json, updated_at = now() WHERE token = ${token}`);
+      return { complete: false, company: "" };
+    }
 
     const meta = row.letter_meta ?? {}, acc = row.acceptance_data ?? {};
     const was = readIdDocsMode(meta, acc), log = { ...readIdDocsLog(meta) };

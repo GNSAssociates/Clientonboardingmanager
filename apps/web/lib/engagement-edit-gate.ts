@@ -69,7 +69,7 @@ export function engagementEditState(link: EditGateInput): EngagementEditState {
   if (Array.isArray(docs) && docs.length > 0) {
     warnings.push("The client has already uploaded documents.");
   }
-  if (acc.firstViewedAt || acc.prevFirmAddress || acc.noPrevAccountant === true) {
+  if (acc.firstViewedAt || (acc.prevFirmAddress && !acc.prevEnteredBy) || acc.noPrevAccountant === true) {
     warnings.push("The client has already opened this contract and entered some details.");
   }
 

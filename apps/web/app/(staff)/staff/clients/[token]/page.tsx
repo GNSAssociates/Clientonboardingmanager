@@ -3,12 +3,13 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import KycPanel from './_kyc';
-import { StatusPicker } from '@/components/status-picker';
-import { ID_DOCS_OPTIONS, type IdDocsMode } from '@/lib/id-docs-mode';
+import ChasingPanel from './_chasing';
+import type { IdDocsMode } from '@/lib/id-docs-mode';
+import type { ClearanceMode } from '@/lib/clearance-mode';
 import {
   RefreshCw, ChevronLeft, Eye, Download, FileSignature, FileJson, Banknote,
   CheckCircle2, XCircle, AlertTriangle, RotateCw, FilePlus2, UserSearch, FileText, Cloud, Mail,
-  Copy, Check, Send, IdCard, Link2, Clock3, FileSpreadsheet, FileDown, ChevronRight,
+  Copy, Check, Send, Link2, Clock3, FileSpreadsheet, FileDown, ChevronRight,
 } from 'lucide-react';
 
 interface EmailLogRow {
@@ -34,7 +35,9 @@ interface Details {
   firm: string | null;
   sendMode?: string;
   paymentMethod?: string;
-  includeClearance?: boolean;
+  clearanceMode?: ClearanceMode;
+  draftStep?: string | null;
+  idReminders?: { sent: number; lastAt: string | null };
   specialTerms?: string;
   workDescription?: string;
   adviceMode?: boolean;
@@ -48,13 +51,13 @@ interface Details {
   };
   clearance?: Array<{
     id: string; prevFirmName: string; prevFirmEmail: string | null;
-    status: string; sentAt: string | null; receivedAt: string | null; nextChaseAt: string | null;
+    status: string; sentAt: string | null; receivedAt: string | null; nextChaseAt: string | null; stopChase?: boolean;
     attachmentsSent: string[] | null; authorityLetterIncluded: boolean | null;
     raisedByStaff: string | null; href: string;
   }>;
   previousAccountant: {
     firmName: string | null; email: string | null; phone: string | null;
-    address?: string | null; noPreviousAccountant?: boolean; missing?: string[];
+    address?: string | null; noPreviousAccountant?: boolean; missing?: string[]; enteredBy?: string | null;
   };
   uploadedDocs?: {
     required: number;
@@ -170,9 +173,7 @@ function SendTemplateForm({ token, details, onSent }: { token: string; details: 
  */
 function EngagementSettingsForm({ token, details, onSaved }: { token: string; details: Details; onSaved: () => void }) {
   const currentDd = details.paymentMethod !== 'manual';
-  const currentClearance = details.includeClearance !== false;
   const [dd, setDd] = useState(currentDd);
-  const [clearance, setClearance] = useState(currentClearance);
   const currentTerms = details.specialTerms ?? '';
   const [terms, setTerms] = useState(currentTerms);
   const currentDesc = details.workDescription ?? '';
@@ -180,7 +181,7 @@ function EngagementSettingsForm({ token, details, onSaved }: { token: string; de
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
-  const changed = dd !== currentDd || clearance !== currentClearance || terms.trim() !== currentTerms.trim() || desc.trim() !== currentDesc.trim();
+  const changed = dd !== currentDd || terms.trim() !== currentTerms.trim() || desc.trim() !== currentDesc.trim();
   const ddAlreadySetUp = Boolean(details.gocardless?.ddConfirmed);
 
   const save = async () => {
@@ -188,7 +189,7 @@ function EngagementSettingsForm({ token, details, onSaved }: { token: string; de
     try {
       const res = await fetch(`/api/onboarding/links/${token}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paymentMethod: dd ? 'dd' : 'manual', includeClearance: clearance, specialTerms: terms, workDescription: desc }),
+        body: JSON.stringify({ paymentMethod: dd ? 'dd' : 'manual', specialTerms: terms, workDescription: desc }),
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error || 'Could not save');
@@ -225,11 +226,6 @@ function EngagementSettingsForm({ token, details, onSaved }: { token: string; de
           desc={dd
             ? 'The client must set up a GoCardless mandate before they can sign.'
             : 'Switched off — fees are invoiced monthly and no mandate is needed to sign.'} />
-        <Row on={clearance} set={setClearance}
-          title="Ask the client for their previous accountant"
-          desc={clearance
-            ? 'The letter collects their previous accountant, and we request clearance when they sign.'
-            : 'Switched off — the client is not asked, and no clearance or authority letter is sent.'} />
       </div>
 
       {/* Whether the commercial terms are still open, stated plainly. Staff
@@ -549,135 +545,10 @@ function PaperSignatureForm({ token, details, onDone }: { token: string; details
   );
 }
 
-/**
- * Raise professional clearance ourselves, before the client has signed.
- *
- * Staff type the outgoing accountant's details straight in (pre-filled with
- * anything already on file). Sends OUR clearance letter only — the client
- * authority letter is withheld, because it speaks in the client's voice and
- * carries their name as a signature, which they have not given yet.
- */
-function ClearanceRequestForm({ token, details, onSent }: { token: string; details: Details; onSent: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [firmName, setFirmName] = useState(details.previousAccountant?.firmName ?? '');
-  const [email, setEmail] = useState(details.previousAccountant?.email ?? '');
-  const [address, setAddress] = useState(details.previousAccountant?.address ?? '');
-  const [sending, setSending] = useState(false);
-  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
-
-  const ready = firmName.trim().length > 1 && /\S+@\S+\.\S+/.test(email.trim());
-
-  const send = async () => {
-    setSending(true); setMsg(null);
-    try {
-      const res = await fetch(`/api/onboarding/links/${token}/clearance-send`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prevFirmName: firmName.trim(),
-          prevFirmEmail: email.trim(),
-          prevFirmAddress: address.trim() || undefined,
-        }),
-      });
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(j.error || 'Could not send the clearance request');
-      setMsg({ text: `Clearance request sent to ${j.sentTo}.`, ok: true });
-      onSent();
-    } catch (e) {
-      setMsg({ text: e instanceof Error ? e.message : 'Could not send', ok: false });
-    } finally { setSending(false); }
-  };
-
-  if (!open) {
-    return (
-      <div className="mt-3">
-        <button onClick={() => { setOpen(true); setMsg(null); }}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-amber-400 text-amber-800 hover:bg-amber-50">
-          <Send size={13} /> Request clearance now (before signing)
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50/60 p-4">
-      <p className="text-sm font-bold text-gray-900">Request professional clearance now</p>
-      <p className="text-xs text-gray-600 mt-0.5">
-        Sends our clearance letter to the outgoing accountant without waiting for the engagement letter to come back signed.
-      </p>
-
-      <div className="grid sm:grid-cols-2 gap-3 mt-3">
-        <div>
-          <label className="block text-xs font-semibold text-gray-700 mb-1">Previous accountant firm *</label>
-          <input value={firmName} onChange={(e) => setFirmName(e.target.value)}
-            placeholder="e.g. Smith &amp; Associates Ltd"
-            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-gray-700 mb-1">Their email *</label>
-          <input value={email} onChange={(e) => setEmail(e.target.value)} type="email"
-            placeholder="contact@previousfirm.com"
-            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
-        </div>
-        <div className="sm:col-span-2">
-          <label className="block text-xs font-medium text-gray-500 mb-1">Their postal address <span className="font-normal">(optional — printed on the letter)</span></label>
-          <input value={address} onChange={(e) => setAddress(e.target.value)}
-            placeholder="Street, town, postcode"
-            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
-        </div>
-      </div>
-
-      {/* The option to copy the client in has been removed, not just defaulted
-          off: a clearance request is a professional-to-professional approach to
-          the outgoing accountant, and putting the client on it reads as
-          pressure and hands their address to the other firm. */}
-
-      {/* Say plainly what is and is not going, so nobody has to infer it. */}
-      <p className="mt-3 text-xs text-gray-700 bg-white border border-amber-200 rounded-lg px-3 py-2">
-        <strong>Only our clearance letter is sent.</strong> The client authority letter is not included — it carries the
-        client&apos;s signature, and they have not signed one yet. It goes automatically if they sign later, and the
-        outgoing firm will not be emailed a second time.
-        {' '}The client is <strong>not</strong> copied on this email — only our own inbox is.
-      </p>
-
-      {msg && (
-        <p className={`mt-2 text-xs font-semibold ${msg.ok ? 'text-green-700' : 'text-red-700'}`}>{msg.text}</p>
-      )}
-
-      <div className="flex items-center gap-2 mt-3">
-        <button onClick={send} disabled={!ready || sending}
-          className="px-3 py-2 rounded-lg text-xs font-bold bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-40">
-          {sending ? 'Sending…' : 'Send clearance request'}
-        </button>
-        <button onClick={() => setOpen(false)} className="text-xs text-gray-500 hover:text-gray-700">Cancel</button>
-        {!ready && <span className="text-xs text-gray-500">Firm name and a valid email are needed.</span>}
-      </div>
-    </div>
-  );
-}
-
-/**
- * Client links + follow-up actions.
- *
- * Everything a fee-earner needs to chase ONE client without leaving their
- * profile: the two shareable links (engagement + ID portal) with copy buttons,
- * and the two chase actions (resend the engagement letter, chase the director
- * for their ID documents). Previously these lived only on the dashboard, so the
- * client profile had no way to follow up at all.
- */
-function ClientLinksPanel({
-  token,
-  signed,
-  askIdDocs,
-  onSent,
-}: {
-  token: string;
-  signed: boolean;
-  askIdDocs: boolean;
-  onSent: () => void;
-}) {
+/** The two links to share with the client. Reminders are under Chasing. */
+function ClientLinksPanel({ token }: { token: string }) {
   const [copied, setCopied] = useState<string>('');
-  const [busy, setBusy] = useState<string>('');
-  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [msg, setMsg] = useState('');
   const [origin, setOrigin] = useState('');
 
   useEffect(() => { setOrigin(window.location.origin); }, []);
@@ -691,36 +562,8 @@ function ClientLinksPanel({
       setCopied(which);
       setTimeout(() => setCopied(''), 1800);
     } catch {
-      setMsg({ text: 'Could not copy — select the link and copy manually.', ok: false });
+      setMsg('Could not copy. Select the link and copy it by hand.');
     }
-  };
-
-  // Resend the engagement letter email to the director.
-  const resendEngagement = async () => {
-    setBusy('engage'); setMsg(null);
-    try {
-      const res = await fetch(`/api/onboarding/links/${token}/resend`, { method: 'POST' });
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(j.message || j.error || 'Send failed');
-      setMsg({ text: 'Engagement email re-sent to the director.', ok: true });
-      onSent();
-    } catch (e) {
-      setMsg({ text: e instanceof Error ? e.message : 'Send failed', ok: false });
-    } finally { setBusy(''); }
-  };
-
-  // Chase the director for their outstanding ID documents.
-  const chaseDocs = async () => {
-    setBusy('docs'); setMsg(null);
-    try {
-      const res = await fetch(`/api/documents/${token}/followup`, { method: 'POST' });
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(j.error || 'Send failed');
-      setMsg({ text: 'ID document reminder sent to the director.', ok: true });
-      onSent();
-    } catch (e) {
-      setMsg({ text: e instanceof Error ? e.message : 'Send failed', ok: false });
-    } finally { setBusy(''); }
   };
 
   const LinkRow = ({ label, url, which, hint }: { label: string; url: string; which: string; hint: string }) => (
@@ -744,13 +587,13 @@ function ClientLinksPanel({
   return (
     <div className="gns-reveal gns-press bg-white border border-gray-200 rounded-2xl p-6 transition-shadow hover:shadow-lg">
       <h2 className="font-semibold text-gray-900 mb-1 flex items-center gap-2">
-        <Link2 size={16} className="text-purple-600" /> Client Links &amp; Follow-up
+        <Link2 size={16} className="text-purple-600" /> Client Links
       </h2>
       <p className="text-xs text-gray-500 mb-4">
-        Share these with the director, or chase them from here — no need to go back to the dashboard.
+        Share these with the director.
       </p>
 
-      <div className="grid sm:grid-cols-2 gap-3 mb-4">
+      <div className="grid sm:grid-cols-2 gap-3">
         <LinkRow
           label="Engagement letter (sign)"
           url={engageUrl}
@@ -765,35 +608,7 @@ function ClientLinksPanel({
         />
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <button
-          type="button"
-          onClick={resendEngagement}
-          disabled={busy !== '' || signed}
-          title={signed ? 'Already signed — no follow-up needed.' : 'Re-send the engagement letter email'}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-purple-300 text-purple-700 hover:border-purple-500 hover:bg-purple-50 disabled:opacity-50"
-        >
-          <Send size={13} /> {busy === 'engage' ? 'Sending…' : 'Follow up — resend engagement'}
-        </button>
-        <button
-          type="button"
-          onClick={chaseDocs}
-          disabled={busy !== '' || !askIdDocs}
-          title={askIdDocs ? 'Email the director about their outstanding ID documents' : 'This client is not being asked for ID. Change it under Director ID Documents.'}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-amber-300 text-amber-700 hover:border-amber-500 hover:bg-amber-50 disabled:opacity-50"
-        >
-          <IdCard size={13} /> {busy === 'docs' ? 'Sending…' : 'Chase director — ID documents'}
-        </button>
-      </div>
-
-      {signed && (
-        <p className="text-[11px] text-gray-400 mt-2">
-          This engagement is signed, so the engagement follow-up is disabled. You can still chase outstanding ID documents.
-        </p>
-      )}
-      {msg && (
-        <p className={`text-xs mt-3 ${msg.ok ? 'text-green-700' : 'text-red-600'}`}>{msg.text}</p>
-      )}
+      {msg && <p className="text-xs text-red-700">{msg}</p>}
     </div>
   );
 }
@@ -823,8 +638,8 @@ export default function ClientDetailPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  /** Ask, don't ask, or record that we already hold the ID documents. Never sends an email itself. */
-  const saveIdDocs = async (change: { mode: IdDocsMode } | { docType: string; received: boolean }) => {
+  /** Record that we hold one document, or undo it. Never sends an email. */
+  const saveIdDocs = async (change: { docType: string; received: boolean }) => {
     setSavingIdDocs(true); setIdDocsError('');
     try {
       const res = await fetch(`/api/onboarding/links/${token}/id-docs`, {
@@ -863,11 +678,14 @@ export default function ClientDetailPage() {
 
   const firm = d.firm ? FIRMS[d.firm] : null;
   const signed = d.engagement.status === 'accepted';
+  const draft = d.engagement.status === 'draft';
+  const setupHref = `/onboarding/services?draft=${token}&firm=${d.firm ?? 'gns'}`;
+  const clearanceMode = d.clearanceMode ?? 'client';
   const sendMode = d.sendMode ?? 'engagement';
   const isDetailsOnly = sendMode === 'details_only';
   const isManualPayment = d.paymentMethod === 'manual';
   const hasPrev = Boolean(d.previousAccountant.firmName);
-  const clearanceSent = (emailLog ?? []).some((e) => e.templateKey === 'prev_clearance_request' && e.success);
+  const clearanceSent = (d.clearance?.length ?? 0) > 0 || (emailLog ?? []).some((e) => e.templateKey === 'prev_clearance_request' && e.success);
   const engagementSent = !isDetailsOnly && (emailLog ?? []).some((e) => (e.templateKey === 'client_engagement' || e.templateKey === 'client_engagement_renewal' || e.templateKey === 'client_proposal') && e.success);
 
   const PILL = {
@@ -892,11 +710,14 @@ export default function ClientDetailPage() {
           ? { label: 'Previous accountant', text: 'Provided', cls: PILL.green }
           : signed
             ? { label: 'Previous accountant', text: 'None declared', cls: PILL.grey }
+            : clearanceMode === 'none' ? { label: 'Previous accountant', text: 'Not needed', cls: PILL.grey }
             : { label: 'Previous accountant', text: 'Pending', cls: PILL.amber }),
     clearanceSent
       ? { label: 'Professional clearance', text: 'Sent', cls: PILL.green }
-      : hasPrev
-        ? { label: 'Professional clearance', text: signed ? 'Sending…' : 'Pending', cls: PILL.amber }
+      : !signed && clearanceMode === 'client'
+        ? { label: 'Professional clearance', text: 'After signing', cls: PILL.amber }
+      : hasPrev && clearanceMode !== 'none'
+        ? { label: 'Professional clearance', text: 'Not sent', cls: PILL.amber }
         : { label: 'Professional clearance', text: 'Not required', cls: PILL.grey },
   ];
   // A service's price is quoted at ITS OWN frequency: £600 "annually" is £50 a
@@ -934,14 +755,14 @@ export default function ClientDetailPage() {
           <div>
             <div className="flex items-center gap-2 mb-2 flex-wrap">
               {firm && <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ background: `${firm.color}18`, color: firm.color }}>{firm.label}</span>}
-              <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${signed ? 'bg-green-50 text-green-700' : 'bg-blue-50 text-blue-700'}`}>
-                {signed ? (isDetailsOnly ? 'Authority signed' : 'Signed') : 'Awaiting signature'}
+              <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${signed ? 'bg-green-50 text-green-700' : draft ? 'bg-gray-100 text-gray-700' : 'bg-blue-50 text-blue-700'}`}>
+                {signed ? (isDetailsOnly ? 'Authority signed' : 'Signed') : draft ? 'Draft, not sent' : d.engagement.status === 'archived' ? 'Archived' : 'Awaiting signature'}
               </span>
             </div>
-            <h1 className="text-2xl font-bold text-gray-900">{d.company.name}</h1>
+            <h1 className="text-2xl font-bold text-gray-900 break-words">{d.company.name || d.director.name || d.director.email || 'Untitled draft'}</h1>
             <p className="text-sm text-gray-500 mt-0.5">
               {d.company.number && <>Company No. {d.company.number} · </>}
-              {d.director.name} · {d.director.email}
+              {[d.director.name, d.director.email].filter(Boolean).join(' · ') || 'No contact details yet'}
             </p>
             {signed && d.engagement.signatureName && (
               <p className="text-xs text-green-700 mt-1">
@@ -958,6 +779,11 @@ export default function ClientDetailPage() {
               ))}
             </div>
           </div>
+          {draft ? (
+            <Link href={setupHref} className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white bg-purple-700 hover:bg-purple-800">
+              Continue setup <ChevronRight size={15} />
+            </Link>
+          ) : (
           <div className="flex items-center gap-2 flex-wrap">
             <Link
               // Carry the client's details through so a repeat engagement starts
@@ -991,9 +817,14 @@ export default function ClientDetailPage() {
               <Cloud size={13} /> Open OneDrive Folder
             </a>
           </div>
+          )}
         </div>
       </div>
 
+      <ChasingPanel token={token} details={d} onChange={load} />
+
+      {/* Nothing below exists until the letter goes out. */}
+      {!draft && (<>
       {/* Letters */}
       <div className="gns-reveal gns-press bg-white border border-gray-200 rounded-2xl p-6 transition-shadow hover:shadow-lg">
         <h2 className="font-semibold text-gray-900 mb-4 flex items-center gap-2"><FileText size={16} className="text-purple-600" /> Engagement Letter</h2>
@@ -1033,11 +864,6 @@ export default function ClientDetailPage() {
           )}
         </div>
 
-        {/* Clearance raised by us, ahead of any signature. */}
-        {!signed && !d.previousAccountant?.noPreviousAccountant && (
-          <ClearanceRequestForm token={token} details={d} onSent={load} />
-        )}
-
         {/* Correct the signatory or the address without reissuing. */}
         {!signed && <EditSignatoryForm token={token} details={d} onSaved={load} />}
 
@@ -1062,7 +888,8 @@ export default function ClientDetailPage() {
       </div>
 
       {/* Client links + follow-up actions */}
-      <ClientLinksPanel token={token} signed={signed} askIdDocs={(d.idDocsMode ?? 'ask') === 'ask'} onSent={load} />
+      <ClientLinksPanel token={token} />
+      </>)}
 
       {/* AI ID verification (KYC) */}
       <KycPanel token={token} expectedName={d?.director?.name} />
@@ -1085,10 +912,10 @@ export default function ClientDetailPage() {
                   </div>
                   <span className={`text-xs font-bold px-2 py-1 rounded-full ${
                     c.receivedAt ? 'bg-green-100 text-green-800'
-                      : c.status === 'sent' ? 'bg-blue-100 text-blue-800'
+                      : c.status === 'sent' || c.status === 'chased' ? 'bg-blue-100 text-blue-800'
                       : 'bg-gray-100 text-gray-700'
                   }`}>
-                    {c.receivedAt ? 'Records received' : c.status === 'sent' ? 'Awaiting response' : c.status}
+                    {c.receivedAt ? 'Records received' : c.status === 'sent' || c.status === 'chased' ? 'Awaiting response' : c.status}
                   </span>
                 </div>
 
@@ -1099,7 +926,7 @@ export default function ClientDetailPage() {
                       <dd className="text-gray-900 font-medium">{new Date(c.sentAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</dd>
                     </div>
                   )}
-                  {c.nextChaseAt && !c.receivedAt && (
+                  {c.nextChaseAt && !c.receivedAt && !c.stopChase && (
                     <div className="flex justify-between gap-2">
                       <dt className="text-gray-500">Next chase</dt>
                       <dd className="text-gray-900 font-medium">{new Date(c.nextChaseAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</dd>
@@ -1227,37 +1054,7 @@ export default function ClientDetailPage() {
           {msg && <p className="text-xs mt-2 text-gray-700">{msg}</p>}
         </div>
 
-        {/* Previous accountant */}
-        <div className="gns-reveal gns-press bg-white border border-gray-200 rounded-2xl p-6 transition-shadow hover:shadow-lg">
-          <h2 className="font-semibold text-gray-900 mb-4 flex items-center gap-2"><UserSearch size={16} className="text-purple-600" /> Previous Accountant</h2>
-          {d.previousAccountant.noPreviousAccountant ? (
-            <p className="text-sm text-gray-500">Client confirmed they have no previous accountant — no clearance needed.</p>
-          ) : d.previousAccountant.firmName || d.previousAccountant.email ? (
-            <>
-              <dl className="text-sm space-y-2">
-                <div className="flex justify-between gap-4"><dt className="text-gray-500">Firm</dt><dd className="font-semibold text-gray-900 text-right">{d.previousAccountant.firmName ?? '—'}</dd></div>
-                <div className="flex justify-between gap-4"><dt className="text-gray-500">Email</dt><dd className="text-gray-900 text-right break-all">{d.previousAccountant.email ?? '—'}</dd></div>
-                <div className="flex justify-between gap-4"><dt className="text-gray-500">Phone</dt><dd className="text-gray-900 text-right">{d.previousAccountant.phone ?? '—'}</dd></div>
-                <div className="flex justify-between gap-4"><dt className="text-gray-500">Address</dt><dd className="text-gray-900 text-right whitespace-pre-line">{d.previousAccountant.address ?? '—'}</dd></div>
-              </dl>
-              {/* Small, factual line so staff can see at a glance whether the
-                  clearance request can actually be sent. */}
-              {(d.previousAccountant.missing?.length ?? 0) > 0 ? (
-                <p className="text-[11px] text-amber-700 mt-3">
-                  Still outstanding: {d.previousAccountant.missing!.join(', ')}
-                </p>
-              ) : (
-                <p className="text-[11px] text-green-700 mt-3">All details received.</p>
-              )}
-            </>
-          ) : (
-            <p className="text-sm text-gray-500">{signed ? 'Not provided.' : 'Collected when the client signs.'}</p>
-          )}
-          <Link href="/staff/clearance" className="inline-block mt-4 text-xs text-blue-600 hover:underline">Open clearance tracker →</Link>
-        </div>
-      </div>
 
-      <div className="grid md:grid-cols-2 gap-6">
         {/* Services */}
         <div className="gns-reveal gns-press bg-white border border-gray-200 rounded-2xl p-6 transition-shadow hover:shadow-lg">
           <h2 className="font-semibold text-gray-900 mb-4">Agreed Services</h2>
@@ -1294,21 +1091,12 @@ export default function ClientDetailPage() {
         {/* Director documents */}
         <div className="gns-reveal gns-press bg-white border border-gray-200 rounded-2xl p-6 transition-shadow hover:shadow-lg">
           <h2 className="font-semibold text-gray-900 mb-3">Director ID Documents</h2>
-          {!(d.uploadedDocs && d.idDocsMode !== 'received' && d.uploadedDocs.receivedRequired >= d.uploadedDocs.required) && (
-            <div className="mb-4">
-              <StatusPicker value={d.idDocsMode ?? 'ask'} options={ID_DOCS_OPTIONS} busy={savingIdDocs} compact={false}
-                ariaLabel="ID documents" onPick={(mode) => saveIdDocs({ mode })} />
-              <p className="text-xs text-gray-500 mt-1.5">
-                {ID_DOCS_OPTIONS.find((o) => o.value === (d.idDocsMode ?? 'ask'))?.hint}
-              </p>
-            </div>
-          )}
           {idDocsError && <p className="text-xs text-red-600 mb-3">{idDocsError}</p>}
           {/* What was REQUESTED vs what has actually ARRIVED. The list used to show
               only the client's intention at signing ("I'll send it later"), which
               never changed even after they uploaded, so staff could not tell what
               was genuinely outstanding. */}
-          {d.uploadedDocs && (
+          {!draft && d.uploadedDocs && (
             <p className={`text-xs mb-3 font-semibold ${
               d.uploadedDocs.receivedRequired >= d.uploadedDocs.required ? 'text-green-700' : 'text-amber-700'
             }`}>
@@ -1318,7 +1106,7 @@ export default function ClientDetailPage() {
                 : ' · complete'}
             </p>
           )}
-          {d.uploadedDocs && d.uploadedDocs.items.length > 0 ? (
+          {!draft && d.uploadedDocs && d.uploadedDocs.items.length > 0 ? (
             <div className="space-y-2">
               {d.uploadedDocs.items.map((doc) => (
                 <div key={doc.id} className="flex items-center justify-between gap-3 text-sm">
@@ -1347,7 +1135,7 @@ export default function ClientDetailPage() {
             </div>
           ) : (
             <p className="text-sm text-gray-500">
-              {signed ? 'No documents requested for this client.' : 'The document list appears once the client signs.'}
+              {signed ? 'No documents requested for this client.' : 'The document list appears once the letter is sent.'}
             </p>
           )}
         </div>

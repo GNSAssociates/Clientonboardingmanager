@@ -304,8 +304,8 @@ export default function FirmDashboard() {
                 <tbody className="divide-y divide-gray-50">
                   {filteredLinks.map((l) => {
                     const monthly = l.annualFee / 12;
-                    // A draft opens where it was left; anything sent opens the client.
-                    const open = l.status === 'draft' ? `/onboarding/services?draft=${l.token}&firm=${slug}` : `/staff/clients/${l.token}`;
+                    // Always the client page; a draft carries on from its Continue setup button.
+                    const open = `/staff/clients/${l.token}`;
                     return (
                       <tr key={l.id} className="hover:bg-gray-50 transition-colors">
                         <td className="px-6 py-4">

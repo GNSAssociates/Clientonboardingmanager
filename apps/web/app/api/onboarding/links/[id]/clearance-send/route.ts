@@ -16,7 +16,7 @@
  */
 import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, getOnboardingLinkByToken, updateOnboardingLink, insertClearanceRequest } from "@gns/db";
+import { getDb, getOnboardingLinkByToken, updateOnboardingLink, insertClearanceRequest, listClearanceRequestsByLinkToken } from "@gns/db";
 import { getSession } from "@/lib/auth/session";
 import { getFirm } from "@/lib/firms";
 import { sendTemplatedMail } from "@/lib/send-templated-mail";
@@ -76,6 +76,12 @@ export async function POST(
     );
   }
 
+  // Signing raises it too, without the stamp checked above.
+  const raised = await db.transaction((tx) => listClearanceRequestsByLinkToken(tx, token));
+  if (raised.length > 0) {
+    return NextResponse.json({ error: "Clearance was already requested for this client. Send a follow-up instead." }, { status: 409 });
+  }
+
   const firm = getFirm(link.firmSlug || "gns");
   const meta = (link.letterMeta ?? {}) as { partnerName?: string };
   const now = new Date();
@@ -107,7 +113,7 @@ export async function POST(
           // than leaving staff to infer it from which route was used.
           attachmentsSent: ["Professional clearance letter"],
           authorityLetterIncluded: false,
-          authorityLetterWithheldBecause: "the client has not signed an authority",
+          authorityLetterWithheldBecause: link.status === "accepted" ? "staff sent this themselves after the client signed" : "the client has not signed an authority",
         },
       }),
     );

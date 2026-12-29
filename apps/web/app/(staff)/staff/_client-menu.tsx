@@ -128,9 +128,8 @@ export function ClientMenu({ client: c, onDone }: {
       {at && createPortal(
         <div ref={menu} role="menu" aria-label={`Actions for ${name}`} onKeyDown={keys} style={{ visibility: 'hidden' }}
           className="fixed z-50 w-60 max-h-[calc(100vh-16px)] overflow-y-auto p-1.5 bg-white border border-gray-200 rounded-xl shadow-xl">
-          {draft
-            ? link(`/onboarding/services?draft=${c.token}&firm=${firm}`, 'Resume draft', <PlayCircle size={15} />)
-            : link(`/staff/clients/${c.token}`, 'Open client', <ExternalLink size={15} />)}
+          {link(`/staff/clients/${c.token}`, 'Open client', <ExternalLink size={15} />)}
+          {draft && link(`/onboarding/services?draft=${c.token}&firm=${firm}`, 'Continue setup', <PlayCircle size={15} />)}
           {act('Edit client', <Pencil size={15} />, open('edit'))}
           {!draft && !signed && link(`/onboarding/services?edit=${c.token}`, 'Edit fees & services', <PoundSterling size={15} />)}
           {c.status === 'sent' && act('Send reminder', <BellRing size={15} />, remind)}

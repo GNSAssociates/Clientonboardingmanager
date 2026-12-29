@@ -1,3 +1,4 @@
+import { readClearanceMode } from "@/lib/clearance-mode";
 import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getOnboardingLinkByToken } from "@gns/db";
@@ -74,6 +75,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     paymentMethod: m.paymentMethod ?? "dd",
     includeAnnexA: m.includeAnnexA !== false,
     includeClearance: m.includeClearance !== false,
+    clearanceMode: readClearanceMode(m, Boolean(link.prevAccountantEmail)),
     includeDdClause: m.includeDdClause === true,
     ddClauseNote: m.ddClauseNote ?? "",
     clientType: m.clientType ?? "limited",

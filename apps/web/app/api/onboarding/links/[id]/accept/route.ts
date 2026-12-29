@@ -88,6 +88,7 @@ export async function POST(
       adviceMode?: boolean;
       adviceSummary?: string;
     };
+    const before = (link.acceptanceData ?? {}) as Record<string, unknown>;
     const isManualPayment = meta.paymentMethod === "manual";
     /* Staff can exclude professional clearance for a client whose handover they
        are arranging by email themselves. The signing page then never asks for
@@ -326,8 +327,12 @@ export async function POST(
       updateOnboardingLink(tx, link.id, {
         status: pendingDd ? "pending_dd" : "accepted",
         acceptedAt: pendingDd ? null : now,
-        prevAccountantEmail: noPrevAccountant ? null : (prevEmail || null),
-        prevAccountantFirmName: noPrevAccountant ? null : (prevFirmName || null),
+        /* A client who was not asked said nothing about their accountant, so
+           what staff entered by hand stays as it is. */
+        ...(includeClearance ? {
+          prevAccountantEmail: noPrevAccountant ? null : (prevEmail || null),
+          prevAccountantFirmName: noPrevAccountant ? null : (prevFirmName || null),
+        } : {}),
         signedHtml,
         acceptanceData: {
           mode,
@@ -338,8 +343,14 @@ export async function POST(
           gocardless: gcResult,
           directorDocs: directorDocs ?? [],
           companyDocs: companyDocs ?? [],
-          prevPhone: noPrevAccountant ? null : (prevPhone || null),
-          prevFirmAddress: noPrevAccountant ? null : (prevAddress || null),
+          ...(includeClearance ? {
+            prevPhone: noPrevAccountant ? null : (prevPhone || null),
+            prevFirmAddress: noPrevAccountant ? null : (prevAddress || null),
+          } : { prevPhone: before.prevPhone ?? null, prevFirmAddress: before.prevFirmAddress ?? null, prevEnteredBy: before.prevEnteredBy }),
+          // Kept, so the same accountant is never sent a second request.
+          clearanceSentAt: before.clearanceSentAt,
+          clearanceSentBy: before.clearanceSentBy,
+          clearanceSentWithoutClientAuthority: before.clearanceSentWithoutClientAuthority,
           /* What the client actually authorised on the 64-8, frozen here.
              The signed contract is re-rendered from this, not from the
              engagement's current settings, so nothing changed afterwards can

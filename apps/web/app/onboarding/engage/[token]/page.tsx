@@ -873,7 +873,7 @@ export default function EngagementPage() {
           </p>
           <div className="bg-purple-50 border border-purple-200 rounded-xl p-5 text-left space-y-2 mb-6">
             <p className="text-sm text-gray-700">✅ Confirmation sent to <strong>{verifyEmail || link.clientEmailHint}</strong></p>
-            {!noPrevAccountant && prevEmail && (
+            {includeClearance && !noPrevAccountant && prevEmail && (
               <p className="text-sm text-gray-700">✅ Professional clearance request sent to <strong>{prevEmail}</strong></p>
             )}
             <p className="text-sm text-gray-700">✅ {firm.name} has been notified</p>

@@ -2,6 +2,7 @@ import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getOnboardingLinkByToken, getDocumentSubmissions, listClearanceRequestsByLinkToken } from "@gns/db";
 import { isDocHeld, readIdDocsLog, readIdDocsMode } from "@/lib/id-docs-mode";
+import { readClearanceMode, readableMeta } from "@/lib/clearance-mode";
 import { DOCUMENT_TYPES, REQUIRED_DOC_IDS } from "@/lib/document-types";
 import { getSession } from "@/lib/auth/session";
 import { engagementEditState } from "@/lib/engagement-edit-gate";
@@ -27,7 +28,7 @@ export async function GET(
   // to see what has actually arrived and what is genuinely outstanding.
   const submissions = await db
     .transaction((tx) => getDocumentSubmissions(tx, params.id))
-    .catch(() => [] as Array<{ docType: string; status: string; fileName: string | null; uploadedAt: Date | null }>);
+    .catch(() => [] as Awaited<ReturnType<typeof getDocumentSubmissions>>);
 
   // Non-fatal: a client with no clearance simply has none to show.
   const clearanceRequests = await db
@@ -35,7 +36,7 @@ export async function GET(
     .catch(() => [] as Awaited<ReturnType<typeof listClearanceRequestsByLinkToken>>);
 
   const acc = (link.acceptanceData ?? {}) as Record<string, unknown>;
-  const lm = (link.letterMeta ?? {}) as Record<string, unknown>;
+  const lm = readableMeta(link.status, link.letterMeta);
   const dd = acc.directDebit as { accountName?: string; accountNumber?: string; sortCode?: string; bankAddress?: string } | null;
   // What was actually sent to the client — drives the granular status view so a
   // "details only" authority signature isn't shown as a signed engagement.
@@ -59,6 +60,8 @@ export async function GET(
     paymentMethod,
     // Needed by the client screen so the clearance toggle shows its real state.
     includeClearance: (lm.includeClearance as boolean | undefined) !== false,
+    clearanceMode: readClearanceMode(lm, Boolean(link.prevAccountantFirmName || link.prevAccountantEmail)),
+    draftStep: link.status === "draft" ? ((lm.step as string) ?? "services") : null,
     // Shown and edited on the client screen, so it has to come back.
     specialTerms: (lm.specialTerms as string) ?? null,
     workDescription: (lm.workDescription as string) ?? null,
@@ -73,7 +76,12 @@ export async function GET(
       sentAt: link.sentAt,
       acceptedAt: link.acceptedAt,
       expiresAt: link.expiresAt,
-      services: link.services,
+      // The wizard keeps how often each fee is charged beside a draft's services.
+      services: link.status === "draft"
+        ? ((link.services ?? []) as Array<{ id?: string; frequency?: string }>).map((s) => ({
+            ...s, frequency: s.frequency ?? ((lm.frequencies ?? {}) as Record<string, string>)[s.id ?? ""],
+          }))
+        : link.services,
       signatureName: acc.signatureName ?? null,
       signedAt: acc.signedAt ?? null,
       contactPreferences: acc.contactPrefs ?? [],
@@ -92,6 +100,7 @@ export async function GET(
         sentAt: c.sentAt,
         receivedAt: c.receivedAt,
         nextChaseAt: c.nextChaseAt,
+        stopChase: rd.stopChase === true,
         attachmentsSent: (rd.attachmentsSent as string[]) ?? null,
         authorityLetterIncluded: rd.authorityLetterIncluded as boolean | undefined ?? null,
         raisedByStaff: (rd.raisedByStaff as string) ?? null,
@@ -101,6 +110,7 @@ export async function GET(
     previousAccountant: {
       firmName: link.prevAccountantFirmName,
       email: link.prevAccountantEmail,
+      enteredBy: (acc.prevEnteredBy as { by?: string } | undefined)?.by ?? null,
       phone: acc.prevPhone ?? null,
       address: (acc.prevFirmAddress as string) ?? null,
       // The client can declare they have none — that is "complete", not "missing".
@@ -152,6 +162,10 @@ export async function GET(
       }),
     },
     idDocsMode: readIdDocsMode(lm, acc),
+    idReminders: {
+      sent: Math.max(0, ...submissions.map((r) => r.followUpCount ?? 0)),
+      lastAt: submissions.map((r) => r.lastFollowUpAt).filter(Boolean).sort((a, b) => +new Date(b!) - +new Date(a!))[0] ?? null,
+    },
     audit: acc.audit ?? null,
   };
 

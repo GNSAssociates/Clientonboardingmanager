@@ -37,6 +37,7 @@ export async function PATCH(
        previous accountant — and the alternative was reissuing the engagement. */
     paymentMethod?: "dd" | "manual";
     includeClearance?: boolean;
+    clearanceMode?: string;
     specialTerms?: string;
     workDescription?: string;
     adviceMode?: boolean;
@@ -110,7 +111,7 @@ export async function PATCH(
   }
   if (typeof body.includeClearance === "boolean") {
     nextMeta = { ...nextMeta, includeClearance: body.includeClearance,
-                 clearanceMode: body.includeClearance ? "client" : "none" };
+                 clearanceMode: body.includeClearance ? "client" : body.clearanceMode === "firm" ? "firm" : "none" };
   }
   /* FORM 64-8 IS FIXED WHEN THE LINK IS CREATED AND CANNOT BE CHANGED HERE.
      Unlike the Direct Debit clause or the clearance question, this one is not

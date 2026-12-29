@@ -162,6 +162,8 @@ export async function POST(req: NextRequest) {
         prevEmail: link.prevAccountantEmail,
         prevPhone: (acc.prevPhone as string) ?? null,
         noPrevAccountant: !link.prevAccountantEmail,
+        includeClearance: (meta as { includeClearance?: boolean }).includeClearance !== false,
+        clearanceAlreadySent: Boolean(acc.clearanceSentAt),
         ipAddress: (audit.ipAddress as string) ?? "unknown",
         userAgent: (audit.userAgent as string) ?? "unknown",
         documentSha256: audit.documentSha256 as string | undefined,

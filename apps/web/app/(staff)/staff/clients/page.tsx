@@ -324,7 +324,7 @@ export default function ClientsPage() {
               (x) => x.status === 'sent' && !isSuperseded(x, signed) && x.id !== signed?.id,
             ).length;
             const resumeHref = `/onboarding/services?draft=${r.token}&firm=${r.firmSlug ?? 'gns'}`;
-            const detailHref = isDraft ? resumeHref : `/staff/clients/${r.token}`;
+            const detailHref = `/staff/clients/${r.token}`;
             const expanded = openHistory === g.key;
             return (
               <div key={g.key} className="gns-reveal gns-press bg-white border border-gray-200 rounded-2xl p-4 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300">
@@ -417,10 +417,7 @@ export default function ClientsPage() {
                       {g.history.map((h) => {
                         const hs = STATUS[h.status] ?? STATUS.sent!;
                         const spent = isSuperseded(h, signed);
-                        const hDraft = h.status === 'draft';
-                        const hHref = hDraft
-                          ? `/onboarding/services?draft=${h.token}&firm=${h.firmSlug ?? 'gns'}`
-                          : `/staff/clients/${h.token}`;
+                        const hHref = `/staff/clients/${h.token}`;
                         const hMonthly = monthlyOf(h);
                         return (
                           <div key={h.id} className="flex items-center justify-between gap-3 flex-wrap rounded-lg bg-gray-50 px-3 py-2">
