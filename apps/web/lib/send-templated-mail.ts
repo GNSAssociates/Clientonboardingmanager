@@ -70,6 +70,7 @@ export async function sendTemplatedMail(args: {
     client_engagement: INFO_CC, // engagement letter sent to the client
     client_welcome: INFO_CC, // engagement accepted/signed — client confirmation
     prev_clearance_request: INFO_CC, // clearance request to the previous accountant
+    prev_authority_letter: INFO_CC, // the client's signed authority, sent after an early request
     prev_clearance_chase: INFO_CC, // clearance reminder to the previous accountant
   };
   const mergedCc = [args.cc, AUTO_CC[args.key]].filter(Boolean).join(",") || undefined;

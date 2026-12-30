@@ -118,7 +118,7 @@ async function trySmtp(opts: MailOptions): Promise<void> {
   const displayFrom = fromEmail || user;
   const envelopeSender = process.env.MAIL_ENVELOPE_SENDER?.trim();
   const cc = ccFor(opts);
-  await transporter.sendMail({
+  const info = await transporter.sendMail({
     from: `"${fromName}" <${displayFrom}>`,
     ...(envelopeSender ? { sender: envelopeSender } : {}),
     to: opts.toName ? `"${opts.toName}" <${opts.to}>` : opts.to,
@@ -130,6 +130,11 @@ async function trySmtp(opts: MailOptions): Promise<void> {
       ? { attachments: opts.attachments.map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType })) }
       : {}),
   });
+  // One accepted address is enough for the server, so our own copy going through
+  // used to count as sent even when the person it was for had been refused.
+  if ((info.rejected ?? []).some((r) => (typeof r === "string" ? r : r.address).toLowerCase() === opts.to.trim().toLowerCase())) {
+    throw new Error(`The mail server refused ${opts.to}`);
+  }
 }
 
 // SMTP2GO transactional email over HTTPS. Free tier is 1,000 emails/month.

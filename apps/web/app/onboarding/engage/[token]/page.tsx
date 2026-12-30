@@ -52,6 +52,8 @@ interface OnboardingLinkData {
     adviceSummary?: string | null;
     taxes648?: Form648Taxes | null;
   } | null;
+  /** Staff already wrote to this accountant; the client authorises them by signing. */
+  authorityFor?: string | null;
   prevAccountant?: { firmName: string | null; email: string | null; phone: string | null; address: string | null } | null;
 }
 
@@ -780,6 +782,7 @@ export default function EngagementPage() {
           // signal that the mandate was confirmed via the hosted flow.
           directDebitConfirmed: (mode === 'engagement' && !isManualPayment) ? ddConfirmed : null,
           authorised: true,
+          authorityFor: mode === 'engagement' ? link?.authorityFor ?? null : null,
           /* The 64-8 as the client left it. Sent only when this engagement
              actually offered one, so an older letter cannot post a tick set
              that the server would then have to reason about. */
@@ -1438,6 +1441,20 @@ export default function EngagementPage() {
                         <p className="text-xs text-gray-500">
                           On signing we will send {prevFirmName.trim() || 'your previous accountant'} a signed authority
                           letter requesting professional clearance and the handover of your records.
+                        </p>
+                      </div>
+                    </li>
+                  )}
+
+                  {link.authorityFor && (
+                    <li className="flex items-start gap-3 py-3">
+                      <CheckCircle2 size={18} className="text-green-600 mt-0.5 flex-shrink-0" />
+                      <div>
+                        <p className="text-sm font-semibold text-gray-900">Your authority to {link.authorityFor}</p>
+                        <p className="text-xs text-gray-500">
+                          We have asked {link.authorityFor}, your previous accountant, for your records. By signing you
+                          authorise them to release those records to {firm.legalName}, and we will send them a letter
+                          saying so with your signature. You will get a copy. If this is not right, tell us before you sign.
                         </p>
                       </div>
                     </li>

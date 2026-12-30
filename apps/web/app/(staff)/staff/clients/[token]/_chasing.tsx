@@ -27,7 +27,8 @@ export interface ChasingClient {
   idReminders?: { sent: number; lastAt: string | null };
   uploadedDocs?: { required: number; receivedRequired: number };
   clearanceMode?: ClearanceMode;
-  clearance?: Array<{ id: string; prevFirmName: string; prevFirmEmail: string | null; status: string; receivedAt: string | null; nextChaseAt: string | null; stopChase?: boolean }>;
+  clearance?: Array<{ id: string; prevFirmName: string; prevFirmEmail: string | null; status: string; receivedAt: string | null; nextChaseAt: string | null; stopChase?: boolean; authorityLetterIncluded?: boolean | null }>;
+  authorisedAccountant?: string | null;
   previousAccountant: { firmName: string | null; email: string | null; phone: string | null; address?: string | null; noPreviousAccountant?: boolean; enteredBy?: string | null };
 }
 
@@ -126,7 +127,7 @@ export default function ChasingPanel({ token, details: d, onChange }: { token: s
               <StatusPicker value={mode} options={CLEARANCE_MODE_OPTIONS} busy={!!busy} compact={false} ariaLabel="Who deals with the previous accountant"
                 onPick={(m) => call('prev', `/api/onboarding/links/${token}/previous-accountant`, 'PATCH', { mode: m }, 'Saved.')} />
               <p className="text-xs text-gray-600 mt-2">{
-                requests.length > 0 ? `${mode === 'client' ? 'The client is asked to confirm the details when they sign.' : 'The client is not asked.'} The accountant has already been asked, so signing sends them nothing more.`
+                requests.length > 0 ? `${mode === 'client' ? 'The client is asked to confirm the details when they sign.' : 'The client is not asked.'} The accountant has already been asked.${mode === 'none' ? '' : ' When the client signs online, their signed authority letter goes to them too.'}`
                   : CLEARANCE_MODE_OPTIONS.find((o) => o.value === mode)!.hint}</p>
             </div>
           )}
@@ -148,6 +149,15 @@ export default function ChasingPanel({ token, details: d, onChange }: { token: s
                     <Send size={13} /> {busy === 'prev' ? 'Working…' : 'Follow up now'}
                   </button>
                 </>}
+                {c.authorityLetterIncluded === false && signed && (d.authorisedAccountant ? (
+                  <div className="pt-2 border-t border-gray-200 space-y-2">
+                    <p className="text-xs text-gray-600">The client signed an authority for {d.authorisedAccountant}, but it has not been sent.</p>
+                    <button type="button" disabled={!!busy || !c.prevFirmEmail} onClick={() => call('prev', `/api/onboarding/links/${token}/authority-send`, 'POST', null, 'Authority letter sent.')}
+                      className={`${BUTTON} border-purple-300 text-purple-700 bg-white hover:bg-purple-50`}>
+                      <FileSignature size={13} /> {busy === 'prev' ? 'Working…' : 'Send the signed authority'}
+                    </button>
+                  </div>
+                ) : <p className="text-xs text-amber-800">The client has not signed an authority for this accountant. If they ask for one, get it from the client directly.</p>)}
               </div>
             );
           })}
@@ -176,7 +186,7 @@ export default function ChasingPanel({ token, details: d, onChange }: { token: s
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-3">
                   <p className="text-xs text-gray-800">
                     Our clearance letter goes to <strong className="break-all">{saved.email}</strong>, then a follow-up every 5 days until you stop it.
-                    The client is not copied in, and their authority letter is not attached.
+                    The client is not copied in. {signed ? 'Their authority letter is not attached.' : 'Their signed authority letter follows when they sign online.'}
                   </p>
                   <div className="flex items-center gap-2">
                     <button type="button" disabled={!!busy} onClick={() => { setConfirmSend(false); call('prev', `/api/onboarding/links/${token}/clearance-send`, 'POST', { prevFirmName: saved.firmName, prevFirmEmail: saved.email, prevFirmAddress: saved.address }, `Clearance request sent to ${saved.email}.`); }}

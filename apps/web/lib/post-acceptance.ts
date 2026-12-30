@@ -24,6 +24,7 @@ import { sendMail } from "./mailer";
 import { sendTemplatedMail } from "./send-templated-mail";
 import { buildClearancePdf, clearancePdfFilename } from "./clearance-pdf";
 import { buildAuthorityLetterPdf, authorityLetterFilename } from "./authority-letter-pdf";
+import { sendAuthorityLetter } from "./authority-send";
 import { readDataTerms } from "./letter-clauses";
 import { buildFirmNewClientEmail } from "./email-constants";
 import { archiveToClientFolder } from "./storage";
@@ -374,6 +375,19 @@ export async function runPostAcceptanceEffects(ctx: PostAcceptanceContext): Prom
     } catch (e) {
       emailErrors.push(`clearance: ${e instanceof Error ? e.message : String(e)}`);
       console.error("Clearance email failed:", e);
+    }
+  }
+
+  // EMAIL → PREVIOUS ACCOUNTANT: we wrote before the client signed, so their signed authority follows now.
+  // Decided from the saved record, so every way of completing (including Direct Debit) behaves the same.
+  if (clearanceAlreadySent) {
+    try {
+      const r = await sendAuthorityLetter(token, { auto: true });
+      if (r.ok) authorityPdf = r.pdf; // the client gets a copy with their welcome email
+      else console.warn("Authority letter not sent at signing:", r.error);
+    } catch (e) {
+      emailErrors.push(`authority: ${e instanceof Error ? e.message : String(e)}`);
+      console.error("Authority letter failed:", e);
     }
   }
 

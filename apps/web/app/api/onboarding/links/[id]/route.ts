@@ -1,3 +1,4 @@
+import { authorityToShow } from "@/lib/clearance-mode";
 import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
@@ -325,6 +326,8 @@ export async function GET(
         phone: ((link.acceptanceData as Record<string, unknown> | null)?.prevPhone as string) ?? null,
         address: ((link.acceptanceData as Record<string, unknown> | null)?.prevFirmAddress as string) ?? null,
       },
+      // Named on the signing page, so the client knows whose request their signature supports.
+      authorityFor: authorityToShow(link),
       // Only the presentation flags the signing page branches on — the rest of
       // letterMeta is internal (pricing workings, partner routing, drafts).
       letterMeta: {

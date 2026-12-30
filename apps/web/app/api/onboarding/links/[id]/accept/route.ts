@@ -1,3 +1,4 @@
+import { authorityToShow } from "@/lib/clearance-mode";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import {
@@ -38,6 +39,7 @@ export async function POST(
     contactPrefs,
     authorised,
     taxes648,
+    authorityFor,
   } = body as {
     prevFirmName?: string;
     prevEmail?: string;
@@ -51,6 +53,8 @@ export async function POST(
     contactPrefs?: string[];
     /** The 64-8 tick set as the client left it, with anything they unticked removed. */
     taxes648?: Record<string, boolean>;
+    /** The accountant the signing page named, when staff had already written to them. */
+    authorityFor?: string | null;
     directDebitConfirmed?: boolean | null;
     authorised?: boolean;
     confirmEmail?: string;
@@ -89,6 +93,13 @@ export async function POST(
       adviceSummary?: string;
     };
     const before = (link.acceptanceData ?? {}) as Record<string, unknown>;
+    /* Who the client authorises by signing. Asked: the firm they gave. Not
+       asked: only the firm their page named, and only if that is still the one
+       on file, so nobody signs for an accountant they were not shown. */
+    const shown = authorityToShow(link);
+    const authorises = (meta.sendMode ?? "engagement") === "proposal_only" ? null
+      : meta.includeClearance !== false ? (noPrevAccountant ? null : prevFirmName?.trim() || null)
+      : shown && authorityFor === shown ? shown : null;
     const isManualPayment = meta.paymentMethod === "manual";
     /* Staff can exclude professional clearance for a client whose handover they
        are arranging by email themselves. The signing page then never asks for
@@ -350,6 +361,7 @@ export async function POST(
           // Kept, so the same accountant is never sent a second request.
           clearanceSentAt: before.clearanceSentAt,
           clearanceSentBy: before.clearanceSentBy,
+          authorityFor: authorises,
           clearanceSentWithoutClientAuthority: before.clearanceSentWithoutClientAuthority,
           /* What the client actually authorised on the 64-8, frozen here.
              The signed contract is re-rendered from this, not from the
@@ -385,7 +397,7 @@ export async function POST(
       prevFirmName, prevEmail, prevPhone, prevFirmAddress: prevAddress, noPrevAccountant,
       includeClearance,
       // Staff may have raised clearance already; do not email the outgoing firm twice.
-      clearanceAlreadySent: Boolean(((link.acceptanceData ?? {}) as Record<string, unknown>).clearanceSentAt),
+      clearanceAlreadySent: Boolean(before.clearanceSentAt),
       ipAddress, userAgent, documentSha256, ddSummary, signedHtml,
     };
     const postResult = await runPostAcceptanceEffects(postCtx);

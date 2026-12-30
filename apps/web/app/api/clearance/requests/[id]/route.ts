@@ -1,7 +1,8 @@
 import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, getClearanceRequestById, updateClearanceRequest } from "@gns/db";
+import { getDb, getClearanceRequestById, getOnboardingLinkByToken, updateClearanceRequest } from "@gns/db";
 import { getSession } from "@/lib/auth/session";
+import { setPreviousAccountant } from "@/lib/previous-accountant";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +58,16 @@ export async function PATCH(
       ...(Object.keys(rdUpdates).length ? { responseData: { ...rd, ...rdUpdates } } : {}),
     })
   );
+
+  // One accountant, one address: a correction here is saved on the client's record too.
+  const name = (updated?.prevFirmName ?? "").trim(), email = (updated?.prevFirmEmail ?? "").trim();
+  if (request.linkToken && name && email && (name !== request.prevFirmName || email !== request.prevFirmEmail)) {
+    const link = await db.transaction((tx) => getOnboardingLinkByToken(tx, request.linkToken!));
+    const acc = (link?.acceptanceData ?? {}) as { prevPhone?: string; prevFirmAddress?: string };
+    await setPreviousAccountant(request.linkToken, {
+      details: { firmName: name, email, phone: acc.prevPhone ?? "", address: acc.prevFirmAddress ?? "" },
+    }, session.displayName || "Staff");
+  }
 
   return NextResponse.json(updated);
 }

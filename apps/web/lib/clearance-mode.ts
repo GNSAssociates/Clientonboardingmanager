@@ -41,3 +41,37 @@ export const CLEARANCE_MODE_OPTIONS = [
   { value: "none", label: "Not needed", on: "bg-gray-200 border-gray-300 text-gray-700",
     hint: "No previous accountant to contact. The client is not asked and nothing is sent." },
 ] as const satisfies ReadonlyArray<{ value: ClearanceMode; label: string; on: string; hint: string }>;
+
+interface AuthorityInput {
+  status?: string | null;
+  letterMeta?: unknown;
+  acceptanceData?: unknown;
+  prevAccountantFirmName?: string | null;
+}
+
+/**
+ * The accountant to name on the signing page when staff have already written to
+ * them and the client is otherwise not asked. The client must see this before
+ * a letter carrying their signature can go out.
+ */
+export function authorityToShow(link: AuthorityInput): string | null {
+  const meta = (link.letterMeta ?? {}) as Record<string, unknown>;
+  const acc = (link.acceptanceData ?? {}) as Record<string, unknown>;
+  const name = link.prevAccountantFirmName?.trim();
+  if (!name || !acc.clearanceSentAt || meta.sendMode === "proposal_only") return null;
+  return readClearanceMode(meta, true) === "firm" ? name : null;
+}
+
+/** The accountant this client authorised by signing, or null if they authorised nobody. */
+export function authorisedAccountant(link: AuthorityInput): string | null {
+  const meta = (link.letterMeta ?? {}) as Record<string, unknown>;
+  const acc = (link.acceptanceData ?? {}) as Record<string, unknown>;
+  // A paper signature was given on the letter alone, which does not mention it.
+  if (link.status !== "accepted" || acc.signatureMethod === "paper" || meta.sendMode === "proposal_only") return null;
+  const onFile = link.prevAccountantFirmName?.trim() || null;
+  // Staff may have changed the accountant since; the client's authority does not move with them.
+  if ("authorityFor" in acc) return onFile && acc.authorityFor === onFile ? onFile : null;
+  // Signed before this was recorded: only those who were asked, and only the firm they gave.
+  if (meta.includeClearance === false || acc.noPrevAccountant === true || acc.prevEnteredBy) return null;
+  return onFile;
+}

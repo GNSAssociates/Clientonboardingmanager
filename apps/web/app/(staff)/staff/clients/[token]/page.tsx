@@ -25,6 +25,7 @@ const TEMPLATE_LABELS: Record<string, string> = {
   client_welcome: 'Welcome (signed)',
   client_welcome_no_docs: 'Welcome (signed)',
   prev_clearance_request: 'Professional clearance request',
+  prev_authority_letter: 'Client authority letter',
   prev_clearance_chase: 'Clearance follow-up',
   client_doc_reminder: 'ID document reminder',
 };
@@ -36,6 +37,7 @@ interface Details {
   sendMode?: string;
   paymentMethod?: string;
   clearanceMode?: ClearanceMode;
+  authorisedAccountant?: string | null;
   draftStep?: string | null;
   idReminders?: { sent: number; lastAt: string | null };
   specialTerms?: string;
@@ -954,7 +956,7 @@ export default function ClientDetailPage() {
                       {c.authorityLetterIncluded === false && (
                         <li className="text-xs text-amber-800 flex items-start gap-1.5">
                           <AlertTriangle size={12} className="text-amber-600 flex-shrink-0 mt-0.5" />
-                          Client authority letter not included — raised before the client signed one.
+                          Client authority letter not sent yet.
                         </li>
                       )}
                     </ul>

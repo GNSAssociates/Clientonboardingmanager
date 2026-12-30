@@ -2,7 +2,7 @@ import { refuseUnlessOnboardingStaff } from "@/lib/auth/onboarding-staff";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getOnboardingLinkByToken, getDocumentSubmissions, listClearanceRequestsByLinkToken } from "@gns/db";
 import { isDocHeld, readIdDocsLog, readIdDocsMode } from "@/lib/id-docs-mode";
-import { readClearanceMode, readableMeta } from "@/lib/clearance-mode";
+import { authorisedAccountant, readClearanceMode, readableMeta } from "@/lib/clearance-mode";
 import { DOCUMENT_TYPES, REQUIRED_DOC_IDS } from "@/lib/document-types";
 import { getSession } from "@/lib/auth/session";
 import { engagementEditState } from "@/lib/engagement-edit-gate";
@@ -61,6 +61,7 @@ export async function GET(
     // Needed by the client screen so the clearance toggle shows its real state.
     includeClearance: (lm.includeClearance as boolean | undefined) !== false,
     clearanceMode: readClearanceMode(lm, Boolean(link.prevAccountantFirmName || link.prevAccountantEmail)),
+    authorisedAccountant: authorisedAccountant(link),
     draftStep: link.status === "draft" ? ((lm.step as string) ?? "services") : null,
     // Shown and edited on the client screen, so it has to come back.
     specialTerms: (lm.specialTerms as string) ?? null,

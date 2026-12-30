@@ -86,8 +86,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         party and they would otherwise never see the document that went out in
         their name. Only included when one was actually raised — and never when
         the client said they had no previous accountant. */
-  const prevFirmName = link.prevAccountantFirmName?.trim();
-  if (prevFirmName && acc.noPrevAccountant !== true && meta.includeClearance !== false) {
+  const authorised = typeof acc.authorityFor === "string" ? acc.authorityFor : null;
+  const prevFirmName = authorised ?? link.prevAccountantFirmName?.trim();
+  if (prevFirmName && acc.noPrevAccountant !== true && (authorised || meta.includeClearance !== false)) {
     try {
       const { buildAuthorityLetterPdf } = await import("@/lib/authority-letter-pdf");
       const authority = await buildAuthorityLetterPdf({

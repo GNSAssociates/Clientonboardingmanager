@@ -143,6 +143,18 @@ export const EMAIL_TEMPLATES: TemplateDef[] = [
        <p>Thank you for your assistance in this matter.</p>`,
   },
   {
+    key: 'prev_authority_letter',
+    name: 'Client authority letter — to previous accountant',
+    audience: 'Previous Accountant',
+    description: 'Sent when the client signs, if clearance was requested before they had signed.',
+    ctaLabel: '',
+    defaultSubject: 'Client authority to release records — {companyName}',
+    defaultBody:
+      `<p>Dear {prevFirmName},</p>
+       <p>Please find <strong>attached our client's signed authority</strong> for you to release the records of {companyName} to us. It supports our request for professional clearance.</p>
+       <p>If you have already replied to that request, thank you. Otherwise, please simply reply to this email with the information requested.</p>`,
+  },
+  {
     key: 'prev_clearance_chase',
     name: 'Clearance follow-up — to previous accountant',
     audience: 'Previous Accountant',

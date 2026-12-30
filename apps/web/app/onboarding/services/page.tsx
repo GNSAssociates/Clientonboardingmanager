@@ -1290,7 +1290,7 @@ function ServicesPageInner() {
               <p className="text-xs text-green-800 bg-green-50 border border-green-200 rounded-lg px-3 py-2">
                 <strong>Already sent</strong> on {new Date(clearanceSentAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.
                 Locked, so the outgoing accountant is not sent a second request when this client signs.
-                The client authority letter is not sent with it.
+                The client&apos;s signed authority letter goes to them when the client signs online.
               </p>
             ) : (
               <div className="space-y-2">
@@ -1303,7 +1303,7 @@ function ServicesPageInner() {
                   {
                     v: 'firm' as const,
                     t: 'We send it ourselves',
-                    d: 'You send clearance from here, now. The client is not asked, and the letter carries no clearance section.',
+                    d: 'You send clearance from here, now. The client is not asked, and the letter carries no clearance section. Their signed authority follows when they sign online.',
                   },
                   {
                     v: 'none' as const,
